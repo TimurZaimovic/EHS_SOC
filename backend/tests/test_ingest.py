@@ -1,0 +1,113 @@
+"""Acceptance criterion 7 (correct tenant/site attribution) and privacy minimization."""
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import text
+
+from app.db import make_session
+from app.integrations.wazuh.ingest import ingest_hits
+from app.integrations.wazuh.normalize import InvalidAlert, normalize_wazuh_hit, severity_from_level
+from tests.conftest import auth
+
+
+def hit(doc_id, agent_id="001", level=10, ts=None, **extra):
+    ts = ts or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.000+0000")
+    src = {
+        "timestamp": ts,
+        "rule": {"id": "5710", "level": level, "description": "sshd: attempt to login using a non-existent user",
+                 "groups": ["syslog", "sshd", "authentication_failed"]},
+        "agent": {"id": agent_id, "name": "alpha-dc01"},
+        "data": {"srcip": "203.0.113.7", "dstuser": "jdoe"},
+        "full_log": "Dec  9 13:00:00 alpha-dc01 sshd[1]: Invalid user jdoe from 203.0.113.7 PATIENT=Jane Roe",
+        **extra,
+    }
+    return {"_id": doc_id, "_index": "wazuh-alerts-4.x-2026.12.09", "_source": src, "sort": [1, doc_id]}
+
+
+def test_normalize_maps_fields_and_drops_free_text():
+    n = normalize_wazuh_hit(hit("abc"), "ehs-soc-01")
+    assert n.category == "authentication" and n.severity == "medium"
+    assert n.original_severity == "wazuh_level:10" and n.src_ip == "203.0.113.7"
+    assert n.raw_reference == "wazuh-indexer://ehs-soc-01/wazuh-alerts-4.x-2026.12.09/abc"
+    assert "PATIENT" not in repr(n) and "jdoe" not in repr(n)
+
+
+@pytest.mark.parametrize("level,sev", [(0, "low"), (6, "low"), (7, "medium"), (11, "medium"),
+                                       (12, "high"), (14, "high"), (15, "critical")])
+def test_severity_mapping(level, sev):
+    assert severity_from_level(level) == sev
+
+
+def test_normalize_rejects_malformed():
+    with pytest.raises(InvalidAlert):
+        normalize_wazuh_hit({"_id": "x", "_source": {}}, "i")
+    with pytest.raises(InvalidAlert):
+        normalize_wazuh_hit(hit("y", level="high"), "i")
+
+
+def test_invalid_ip_is_dropped():
+    assert normalize_wazuh_hit(hit("z", data={"srcip": "not-an-ip"}), "i").src_ip is None
+
+
+def test_ingest_attributes_to_correct_tenant_and_queues_for_kitsune(world, client, owner_engine):
+    s = make_session()
+    try:
+        stats = ingest_hits(s, [hit("ing-1"), hit("ing-2", level=15)], "ehs-soc-01")
+        s.commit()
+    finally:
+        s.close()
+    assert stats.stored == 2
+    with owner_engine.connect() as c:
+        rows = c.execute(text("SELECT tenant_id, site_id, asset_id FROM security_events "
+                              "WHERE dedup_key LIKE 'wazuh:ehs-soc-01:ing-%'")).all()
+        q = c.execute(text("SELECT count(*) FROM kitsune_queue q JOIN security_events e USING (tenant_id, event_id) "
+                           "WHERE e.dedup_key LIKE 'wazuh:ehs-soc-01:ing-%'")).scalar()
+    assert {tuple(r) for r in rows} == {(world.tenant_a, world.site_a, world.asset_a)}
+    assert q == 2
+    titles = [e["title"] for e in client.get("/api/v1/events", headers=auth("bob-admin-b")).json()]
+    assert not any("sshd" in (t or "") for t in titles)
+
+
+def test_ingest_is_idempotent(world):
+    s = make_session()
+    try:
+        first = ingest_hits(s, [hit("dup-1")], "ehs-soc-01")
+        again = ingest_hits(s, [hit("dup-1")], "ehs-soc-01")
+        s.commit()
+    finally:
+        s.close()
+    assert (first.stored, again.stored, again.duplicates) == (1, 0, 1)
+
+
+def test_unknown_agent_is_quarantined_not_assigned(world, owner_engine):
+    s = make_session()
+    try:
+        stats = ingest_hits(s, [hit("q-1", agent_id="777")], "ehs-soc-01")
+        s.commit()
+    finally:
+        s.close()
+    assert stats.quarantined == 1 and stats.stored == 0
+    with owner_engine.connect() as c:
+        assert c.execute(text("SELECT count(*) FROM security_events WHERE dedup_key = 'wazuh:ehs-soc-01:q-1'")).scalar() == 0
+        assert c.execute(text("SELECT reason FROM ingest_quarantine WHERE raw_reference LIKE '%/q-1'")).scalar() == "unknown_agent"
+
+
+def test_same_agent_id_on_other_instance_is_not_matched(world):
+    s = make_session()
+    try:
+        stats = ingest_hits(s, [hit("other-inst", agent_id="001")], "some-other-manager")
+        s.commit()
+    finally:
+        s.close()
+    assert stats.quarantined == 1
+
+
+def test_future_timestamp_quarantined(world):
+    future = (datetime.now(UTC) + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%S.000+0000")
+    s = make_session()
+    try:
+        stats = ingest_hits(s, [hit("fut-1", ts=future)], "ehs-soc-01")
+        s.commit()
+    finally:
+        s.close()
+    assert stats.quarantined == 1

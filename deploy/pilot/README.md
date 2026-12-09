@@ -1,0 +1,116 @@
+# EHS internal pilot – install runbook
+
+Implements Installation Guide v1.1 for the three pilot VMs, with versions pinned per
+ADR-0002. Monitoring only: no blocking, no containment, no remediation.
+
+> Run in an isolated EHS environment or approved maintenance window. Every script
+> stops on the first error and is safe to re-run.
+
+## 0. Before you start
+
+| Item | Value / owner |
+|---|---|
+| VMs (vSphere) | EHS-SOC-01 8 vCPU/16 GB/250 GB · EHS-SOC-02 4/8/100 + 2nd NIC · EHS-SOC-03 4/8/100 |
+| OS | Ubuntu Server 24.04 LTS, static IP, DNS records, SSH key for a named admin |
+| Port mirror | vDS port-mirroring session → EHS-SOC-02 monitor NIC (or physical SPAN/TAP) |
+| Vault | Where generated passwords go (scripts print them once) |
+| Firebox admin | Available for syslog step |
+| Change record | Ticket/approval reference for the pilot |
+
+Copy `pilot.env.example` to `/etc/ehs/pilot.env` on **each** VM (`chmod 600`) and fill
+in real addresses. It contains no passwords.
+
+## 1. All VMs – base OS
+
+```bash
+sudo ./common/00-base.sh ehs-soc-01     # resp. ehs-soc-02 / ehs-soc-03
+```
+UTC, chrony NTP, security updates, SSH key-only, ufw deny-inbound (SSH from MGMT_CIDR).
+**Make sure your SSH key works before closing the session.**
+
+## 2. EHS-SOC-01 – Wazuh 4.14.11 all-in-one
+
+```bash
+sudo ./soc-01-wazuh/install.sh
+```
+- Fails if the assistant installs anything other than `WAZUH_VERSION`.
+- Holds packages, disables the Wazuh APT repo, **disables 1515 password enrollment**.
+- Firewall: 1514 from endpoint networks, 443 dashboard from management only,
+  55000/9200 only from `EHS_API_IPS`.
+- Move `/root/wazuh-passwords.txt` into the vault, then `shred -u` it.
+
+When the EHS platform is deployed: `sudo ./soc-01-wazuh/ehs-integration-accounts.sh`
+creates the read-only indexer user and the enrollment-only API user.
+
+## 3. Agents (pilot phase)
+
+On EHS-SOC-01, per endpoint:
+```bash
+sudo ./soc-01-wazuh/register-agent.sh <hostname> ehs-internal-<site>
+```
+Copy the printed `client_key` to the endpoint over a trusted channel, then:
+
+- Windows (elevated PowerShell): `.\agents\Install-WazuhAgent.ps1 -Manager <SOC01_FQDN>`
+- Linux: `sudo WAZUH_MANAGER=<SOC01_FQDN> ./agents/install-linux-agent.sh`
+
+Both prompt for the key (never on the command line). Start with **one Windows and one
+Linux** endpoint, confirm in the dashboard, then roll out in small batches.
+Test: restart the agent, disconnect its network for 5 min, confirm it reconnects and
+buffered events arrive.
+
+## 4. EHS-SOC-02 – Suricata 8.0.8 passive IDS
+
+1. Install a Wazuh agent on EHS-SOC-02 (step 3).
+2. `sudo ./soc-02-suricata/install.sh`
+3. Verify the mirror: `sudo tcpdump -ni <monitor-nic> -c 20` must show other hosts' traffic.
+4. Controlled test alert from a monitored host; confirm it appears in Wazuh.
+5. Watch `capture.kernel_drops` in `/var/log/suricata/stats.log`.
+
+EVE output is alerts + anomalies + stats only, with **no payloads** (privacy).
+
+## 5. EHS-SOC-03 – Greenbone CE
+
+```bash
+sudo ./soc-03-greenbone/install.sh
+```
+Web UI stays on localhost; use the SSH tunnel the script prints. Wait for feed sync.
+Scan only approved ranges, small and low-impact first.
+
+## 6. WatchGuard Firebox → Wazuh (lab option)
+
+```bash
+sudo ./firebox/wazuh-syslog-receiver.sh     # on EHS-SOC-01, maintenance window
+```
+Then configure the Firebox as the script prints (Syslog format, timestamp + serial,
+Alarm/Traffic/Event). Firebox syslog is **unencrypted**: trusted LAN or VPN only,
+source-IP restricted (the script does both).
+
+## 7. Validation checklist (Installation Guide §13)
+
+- [ ] All VMs: time in sync (`chronyc tracking`), static IP/DNS documented
+- [ ] Wazuh healthy; dashboard/API reachable only from management network
+- [ ] `nc -zv <SOC01> 1515` from an endpoint network **fails** (enrollment port closed)
+- [ ] ≥1 Windows and ≥1 Linux agent active with expected group/inventory
+- [ ] Test security event received and mapped to the right asset
+- [ ] Suricata sees mirrored traffic; controlled test alert visible; no inline mode
+- [ ] Greenbone feeds current; small approved scan completed
+- [ ] Firebox test log visible in Wazuh; syslog not crossing public internet
+- [ ] Backups configured and one restore tested
+- [ ] No clinical content / patient identifiers in sampled telemetry
+- [ ] Versions, ports, firewall rules, credential owners, alert recipients, rollback recorded
+
+## Rollback
+
+| Component | Rollback |
+|---|---|
+| Wazuh | `bash /root/wazuh-install/wazuh-install.sh -u`; restore `ossec.conf.ehs-orig` |
+| Suricata | `systemctl disable --now suricata; apt-mark unhold suricata; apt-get purge suricata` |
+| Greenbone | `systemctl disable --now greenbone-community; docker compose -f /opt/greenbone-community-container/compose.yaml down -v` |
+| Firebox | Disable the syslog server entry in Fireware; remove the `EHS-FIREBOX-SYSLOG` block |
+
+## Items to validate in the lab (not yet proven)
+
+- Wazuh 4.14 RBAC action names in `ehs-integration-accounts.sh`
+- `manage_agents -i` key import on Windows Server versions in the pilot
+- Firebox Fireware version, management mode and message format parse cleanly in Wazuh
+- vDS port-mirroring delivers both directions of traffic to EHS-SOC-02
