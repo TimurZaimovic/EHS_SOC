@@ -47,6 +47,9 @@ def kitsune_status(ctx: TenantContext = Depends(get_tenant_context), session: Se
         next_scheduled_analysis=None if sch.paused else next_window_start(now, windows, sch.timezone),
         queue_size=queue or 0,
         timezone=sch.timezone,
+        windows=sch.windows,
+        paused=sch.paused,
+        paused_reason=sch.paused_reason,
     )
 
 

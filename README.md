@@ -4,7 +4,7 @@
 
 Multi-tenant security and infrastructure monitoring platform by EHS Group.
 
-> **Status: v0.1 foundation (pre-alpha).** This repository contains the platform
+> **Status: v0.2 in progress (pre-alpha).** This repository contains the platform
 > foundation and the internal-pilot install scripts. It is **not** production-ready
 > and nothing here should be pointed at customer or production healthcare systems.
 > See `docs/acceptance-status.md` for what is implemented vs. planned.
@@ -16,6 +16,7 @@ Multi-tenant security and infrastructure monitoring platform by EHS Group.
 | `backend/` | FastAPI modular monolith: tenancy, identity, assets, agents, enrollment, events, audit, KITSUNE |
 | `backend/alembic/` | Database migrations (PostgreSQL 16, Row-Level Security) |
 | `backend/tests/` | Tenant-isolation, enrollment, audit, normalization and schedule tests |
+| `frontend/` | React portal: overview, events, assets, KITSUNE, audit. `npm run demo` runs it with sample data |
 | `deploy/docker-compose.dev.yml` | Local dev stack: PostgreSQL, Keycloak, API |
 | `deploy/keycloak/` | Dev Keycloak realm (`ehs`) |
 | `deploy/pilot/` | Internal pilot install scripts + runbook (Wazuh, Suricata, Greenbone, WatchGuard Firebox) |
@@ -43,6 +44,10 @@ docker compose -f docker-compose.dev.yml up -d
 cd backend
 pip install -e ".[dev]"
 EHS_TEST_DB_ADMIN_URL=postgresql+psycopg://postgres@localhost/postgres pytest -q
+
+# 3. Portal (separate terminal)
+cd frontend && npm install && npm run dev   # http://localhost:5173
+# or, with sample data and no backend:  npm run demo
 ```
 
 ## Non-negotiable design rules

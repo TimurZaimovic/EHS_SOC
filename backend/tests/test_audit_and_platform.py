@@ -58,3 +58,28 @@ def test_me_lists_only_own_memberships(client, world):
     assert {m["tenant_id"] for m in me["memberships"]} == {world.tenant_a, world.tenant_b}
     me = client.get("/api/v1/me", headers=auth("alice-admin-a")).json()
     assert {m["tenant_id"] for m in me["memberships"]} == {world.tenant_a}
+
+
+def test_me_reports_roles_and_permissions_per_tenant(client, world):
+    admin = client.get("/api/v1/me", headers=auth("alice-admin-a")).json()["memberships"][0]
+    assert admin["roles"] == ["tenant_admin"]
+    assert {"kitsune:control", "audit:read", "events:read"} <= set(admin["permissions"])
+
+    viewer = client.get("/api/v1/me", headers=auth("vera-viewer-a")).json()["memberships"][0]
+    assert viewer["roles"] == ["tenant_viewer"]
+    assert "kitsune:control" not in viewer["permissions"]
+    assert "sites:write" not in viewer["permissions"]
+
+
+def test_me_omits_expired_memberships(client, world, owner_engine):
+    mid = "01JUSERNINANNNNNNNNNNNNNEX"
+    with owner_engine.begin() as c:
+        c.execute(text("INSERT INTO memberships (id, user_id, tenant_id, role, expires_at) "
+                       "VALUES (:id, '01JUSERNINANNNNNNNNNNNNNNN', :t, 'tenant_viewer', now() - interval '1 hour')"),
+                  {"id": mid, "t": world.tenant_a})
+    try:
+        assert client.get("/api/v1/me", headers=auth("nina-nobody")).json()["memberships"] == []
+        assert client.get("/api/v1/events", headers=auth("nina-nobody", world.tenant_a)).status_code == 403
+    finally:
+        with owner_engine.begin() as c:
+            c.execute(text("DELETE FROM memberships WHERE id = :id"), {"id": mid})
