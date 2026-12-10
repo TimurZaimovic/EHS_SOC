@@ -114,3 +114,7 @@ source-IP restricted (the script does both).
 - `manage_agents -i` key import on Windows Server versions in the pilot
 - Firebox Fireware version, management mode and message format parse cleanly in Wazuh
 - vDS port-mirroring delivers both directions of traffic to EHS-SOC-02
+- `GET /agents?select=id,status,lastKeepAlive,version` returns `lastKeepAlive` in ISO 8601 for the
+  `ehs_enroll` API user (the agent-health worker reads it). Stop one test agent's service and check
+  that an "agent stopped reporting" event appears in the portal after about 10 minutes, and a
+  "reporting again" event after restarting it

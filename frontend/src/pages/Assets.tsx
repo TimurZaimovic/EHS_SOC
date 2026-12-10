@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 
 import { useAssets, useSites } from "../api/hooks";
 import { Empty, ErrorState, Loading, NoPermission } from "../components/States";
-import { dateTime, isStale, relativeTime } from "../lib/format";
+import { dateTime, relativeTime, reporting } from "../lib/format";
 import { useTenant } from "../tenant/TenantContext";
 
 export function AssetsPage() {
@@ -24,7 +24,7 @@ export function AssetsPage() {
     setParams(next, { replace: true });
   };
 
-  const rows = (assets.data ?? []).filter((a) => !onlySilent || isStale(a.last_seen));
+  const rows = (assets.data ?? []).filter((a) => !onlySilent || reporting(a) === "not_reporting");
 
   return (
     <>
@@ -81,7 +81,8 @@ export function AssetsPage() {
               </thead>
               <tbody>
                 {rows.map((a) => {
-                  const stale = isStale(a.last_seen);
+                  const state = reporting(a);
+                  const stale = state === "not_reporting";
                   return (
                     <tr key={a.id}>
                       <td className="cell-title">
@@ -93,7 +94,11 @@ export function AssetsPage() {
                       <td>{a.criticality}</td>
                       <td className={`nowrap${stale ? " stale" : ""}`} title={dateTime(a.last_seen)}>
                         {stale && <span className="visually-hidden">Not reporting: </span>}
-                        {relativeTime(a.last_seen)}
+                        {state === "awaiting_first_contact" ? (
+                          <span className="muted">Waiting for first contact</span>
+                        ) : (
+                          relativeTime(a.last_seen)
+                        )}
                       </td>
                     </tr>
                   );

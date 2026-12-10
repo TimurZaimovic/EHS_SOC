@@ -1,10 +1,22 @@
-import type { KitsuneState, Severity } from "../api/types";
+import type { Asset, KitsuneState, Severity } from "../api/types";
 
-/** An asset not heard from for this long is shown as "not reporting". */
+/**
+ * Backstop for when the platform's health check isn't running: an asset not heard from
+ * for this long counts as not reporting even if its agent still shows as active.
+ */
 export const STALE_AFTER_MS = 60 * 60_000;
 
 export function isStale(lastSeen: string | null, now = Date.now()): boolean {
   return lastSeen === null || now - Date.parse(lastSeen) > STALE_AFTER_MS;
+}
+
+export type Reporting = "reporting" | "not_reporting" | "awaiting_first_contact";
+
+/** Whether an asset is sending data. The agent status from the health check wins. */
+export function reporting(a: Pick<Asset, "status" | "last_seen" | "agent_status">, now = Date.now()): Reporting {
+  if (a.agent_status === "disconnected") return "not_reporting";
+  if (a.agent_status === "enrolled" && a.last_seen === null) return "awaiting_first_contact";
+  return isStale(a.last_seen, now) ? "not_reporting" : "reporting";
 }
 
 export function relativeTime(iso: string | null, now = Date.now()): string {

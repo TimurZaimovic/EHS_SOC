@@ -41,6 +41,12 @@ class Settings(BaseSettings):
     wazuh_indexer_password: str | None = None
     wazuh_alerts_index: str = "wazuh-alerts-4.x-*"
 
+    # Agent health. Wazuh agents send a keep-alive every 10 s; the manager marks them
+    # disconnected after 10 min by default, so the same threshold is used here.
+    agent_offline_after_seconds: int = 600
+    agent_never_connected_after_seconds: int = 3600
+    agent_health_interval_seconds: int = 60
+
     # KITSUNE model provider: "none" (not configured -> Unavailable) or "mock" (v0.1).
     # A real provider is selected after the provider/data-processing review.
     kitsune_provider: str = "none"

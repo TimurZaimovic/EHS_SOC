@@ -1,4 +1,4 @@
-# Acceptance status – v0.1 foundation
+# Acceptance status
 
 Status of the handover's 19 acceptance criteria. "Tested" means an automated test in
 `backend/tests/` passes against PostgreSQL 16. Nothing here is production-validated.
@@ -10,7 +10,7 @@ Status of the handover's 19 acceptance criteria. "Tested" means an automated tes
 | 3 | Customer Managed works without EHS SOC access | Model supports it (tenant roles only); workflow tests in Sprint 3 |
 | 4 | Managed/Hybrid preserve approvals and audit | Audit in place; approval workflows not built |
 | 5 | Enrollment tenant/site-bound, short-lived, revocable | **Tested** (API, fake Wazuh). Lab validation against Wazuh 4.14.11 pending |
-| 6 | Agent/Sensor outages generate alerts | Not built (Sprint 2: last-seen monitor) |
+| 6 | Agent/Sensor outages generate alerts | **Tested** for agents (fake Wazuh API): offline, never-connected and recovery events, no mass alerts when the Wazuh manager itself is unreachable. The Suricata sensor host is covered by its own Wazuh agent. Lab check pending. Manager/indexer outage alerting not built |
 | 7 | End-to-end events attributed to tenant and site | **Tested** with Wazuh alert fixtures; live pilot test pending |
 | 8 | 180-day retention verified | Not built (needs indexer ISM policy + tests) |
 | 9 | On-prem monitoring during WAN loss | Not built (Phase 7) |
@@ -19,11 +19,11 @@ Status of the handover's 19 acceptance criteria. "Tested" means an automated tes
 | 12 | Tenant export and deletion tested | Not built |
 | 13 | Incident evidence retention tested | Not built (incidents in Sprint 3) |
 | 14 | Standard telemetry contains no clinical content | Partly: normalizer drops free text; **tested** that a PHI string in full_log is not stored. Suricata payloads disabled in pilot config |
-| 15 | KITSUNE cannot retrieve another tenant's data | Schema/RLS ready; KITSUNE worker in Sprint 2 |
-| 16 | KITSUNE breaks don't interrupt deterministic detection | By design (ingestion has no KITSUNE dependency); schedule/status **tested** |
-| 17 | KITSUNE cites evidence, separates facts/hypotheses | Sprint 2 (output schema validation) |
-| 18 | KITSUNE cannot execute prohibited actions | Sprint 2 (tool allowlist; no write tools exist) |
-| 19 | Every AI run and tool action audited | `kitsune_runs` table ready; Sprint 2 |
+| 15 | KITSUNE cannot retrieve another tenant's data | **Tested**: tools run in tenant context (RLS) with explicit tenant filters; another tenant's ids are not found; citing them rejects the output |
+| 16 | KITSUNE breaks don't interrupt deterministic detection | **Tested**: worker analyses only inside windows, not while paused or without a provider; ingestion has no KITSUNE dependency |
+| 17 | KITSUNE cites evidence, separates facts/hypotheses | **Tested**: strict output schema (facts, hypotheses with confidence, recommendations); every fact and hypothesis must cite events the run actually looked at, else the output is rejected |
+| 18 | KITSUNE cannot execute prohibited actions | **Tested**: four read-only tools on an allowlist; any other tool name, unexpected argument or budget overrun is refused and audited. No write tools exist |
+| 19 | Every AI run and tool action audited | **Tested**: each run stored (model, prompt template version, inputs, tool calls, output) with a `kitsune.run` audit record; each tool call has its own audit record, including calls made before a provider crash. Human review (accept/reject/escalate) is audited |
 
 ## Sprint 2 progress
 
@@ -33,10 +33,17 @@ Status of the handover's 19 acceptance criteria. "Tested" means an automated tes
    API additions: `/me` returns roles and permissions per tenant and omits expired memberships;
    KITSUNE status returns the schedule and pause reason.
 
+2. **Done:** agent health worker (`python -m app.workers agent-health`): reads Wazuh keep-alives,
+   updates last seen, raises "stopped reporting", "never connected" and "reporting again"
+   platform events, audits each status change. Portal shows agent status. Migration 0002.
+3. **Done:** KITSUNE worker (`python -m app.workers kitsune`) with the test provider: windows,
+   tool allowlist, evidence-validated findings, retries and dead-lettering, full audit. Findings
+   API and human review; portal shows findings on events and on the KITSUNE page. ADR-0006,
+   migration 0003.
+
 Remaining:
 
-2. Agent last-seen monitor → platform-health events (criterion 6)
-3. KITSUNE worker with mock provider: queue processing within windows, evidence-referenced
-   output schema, tool allowlist, run audit (criteria 15–19)
 4. Access grants (time-limited EHS support access, criterion 10)
-5. Lab validation of the pilot scripts on EHS-SOC-01/02/03
+5. Portal production hosting (nginx, CSP)
+6. Lab validation of the pilot scripts on EHS-SOC-01/02/03
+7. Alerting when the Wazuh manager, indexer or ingestion itself stops (platform health channel)

@@ -45,6 +45,11 @@ cd backend
 pip install -e ".[dev]"
 EHS_TEST_DB_ADMIN_URL=postgresql+psycopg://postgres@localhost/postgres pytest -q
 
+# Workers (run by docker compose; or by hand):
+#   python -m app.workers kitsune         KITSUNE analysis, test provider, inside windows only
+#   python -m app.workers ingest-wazuh    Wazuh alerts -> events   (needs Wazuh, --profile wazuh)
+#   python -m app.workers agent-health    agent keep-alives -> offline/recovery events (same)
+
 # 3. Portal (separate terminal)
 cd frontend && npm install && npm run dev   # http://localhost:5173
 # or, with sample data and no backend:  npm run demo

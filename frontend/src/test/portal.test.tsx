@@ -120,3 +120,33 @@ describe("portal", () => {
     expect(screen.queryByRole("button", { name: /Pause KITSUNE|Edit schedule/ })).not.toBeInTheDocument();
   });
 });
+
+describe("KITSUNE findings", () => {
+  it("shows the finding on its event with evidence links, and records a review", async () => {
+    const me = await demoMe();
+    sessionStorage.setItem("ehs.selectedTenant", "01JDEMOTENANTALPHA00000000");
+    renderPortal(me, "/events/01JDEMOEVENT00000000000003");
+
+    const card = await screen.findByRole("article", { name: "KITSUNE finding" });
+    expect(within(card).getByText(/ET SCAN Possible Nmap scan on ehs-soc-02/)).toBeInTheDocument();
+    expect(within(card).getByRole("heading", { name: "What the data shows" })).toBeInTheDocument();
+    expect(within(card).getByRole("heading", { name: "Possible explanations" })).toBeInTheDocument();
+    expect(within(card).getAllByText("this event").length).toBeGreaterThan(0);
+
+    await userEvent.click(within(card).getByRole("button", { name: "Review this finding" }));
+    await userEvent.type(within(card).getByLabelText(/Note/), "Planned scan by IT");
+    await userEvent.click(within(card).getByRole("button", { name: "Reject" }));
+    expect(await within(card).findByText("Rejected")).toBeInTheDocument();
+  });
+
+  it("doesn't offer review without kitsune:review", async () => {
+    const me = await demoMe();
+    const readOnly: Me = {
+      ...me,
+      memberships: [{ ...me.memberships[1]!, permissions: ["kitsune:read", "events:read"] as Permission[] }],
+    };
+    renderPortal(readOnly, "/events/01JDEMOEVENT00000000000003");
+    const card = await screen.findByRole("article", { name: "KITSUNE finding" });
+    expect(within(card).queryByRole("button", { name: /Review/ })).not.toBeInTheDocument();
+  });
+});

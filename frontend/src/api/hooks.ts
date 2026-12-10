@@ -5,6 +5,8 @@ import { request } from "./client";
 import type {
   Asset,
   AuditRecord,
+  KitsuneDisposition,
+  KitsuneRun,
   KitsuneStatus,
   KitsuneWindow,
   Me,
@@ -116,6 +118,34 @@ export function useKitsuneSchedule() {
       request<void>("/kitsune/schedule", { method: "PUT", tenantId, body }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["kitsune", tenantId] });
+      void qc.invalidateQueries({ queryKey: ["audit", tenantId] });
+    },
+  });
+}
+
+export function useFindings(eventId?: string, limit = 50) {
+  const { tenantId } = useTenant();
+  const qs = new URLSearchParams({ limit: String(limit) });
+  if (eventId) qs.set("event_id", eventId);
+  return useQuery({
+    queryKey: ["findings", tenantId, eventId ?? null, limit],
+    queryFn: () => request<KitsuneRun[]>(`/kitsune/findings?${qs}`, { tenantId }),
+    refetchInterval: 60_000,
+  });
+}
+
+export function useReviewFinding() {
+  const { tenantId } = useTenant();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ runId, disposition, note }: { runId: string; disposition: KitsuneDisposition; note: string | null }) =>
+      request<void>(`/kitsune/findings/${encodeURIComponent(runId)}/review`, {
+        method: "PUT",
+        tenantId,
+        body: { disposition, note },
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["findings", tenantId] });
       void qc.invalidateQueries({ queryKey: ["audit", tenantId] });
     },
   });

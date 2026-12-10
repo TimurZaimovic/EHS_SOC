@@ -165,12 +165,14 @@ class KitsuneQueueItem(Base):
     state: Mapped[str] = mapped_column(default="pending")
     attempts: Mapped[int] = mapped_column(SmallInteger, default=0)
     enqueued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class KitsuneRun(Base):
     __tablename__ = "kitsune_runs"
     id: Mapped[str] = _id()
     tenant_id: Mapped[str]
+    queue_item_id: Mapped[str | None]
     status: Mapped[str]
     model_provider: Mapped[str]
     model_id: Mapped[str]

@@ -50,5 +50,42 @@ services:
       keycloak: { condition: service_started }
     ports: ["127.0.0.1:8000:8000"]
 
+  # KITSUNE worker with the test provider. Analyses queued events inside each tenant's
+  # analysis windows only.
+  worker-kitsune:
+    build: ../backend
+    command: ["python", "-m", "app.workers", "kitsune"]
+    environment:
+      EHS_DATABASE_URL: postgresql+psycopg://ehs_app:${EHS_APP_PASSWORD}@postgres/ehs
+      EHS_KITSUNE_PROVIDER: mock
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # The next two need a reachable Wazuh manager and indexer. Start them with
+  #   docker compose -f docker-compose.dev.yml --profile wazuh up -d
+  worker-ingest:
+    profiles: ["wazuh"]
+    build: ../backend
+    command: ["python", "-m", "app.workers", "ingest-wazuh"]
+    environment: &wazuh-env
+      EHS_DATABASE_URL: postgresql+psycopg://ehs_app:${EHS_APP_PASSWORD}@postgres/ehs
+      EHS_WAZUH_INSTANCE_NAME: ${EHS_WAZUH_INSTANCE_NAME:-ehs-soc-01}
+      EHS_WAZUH_API_URL: ${EHS_WAZUH_API_URL:-https://ehs-soc-01.internal:55000}
+      EHS_WAZUH_API_USER: ${EHS_WAZUH_API_USER:-}
+      EHS_WAZUH_API_PASSWORD: ${EHS_WAZUH_API_PASSWORD:-}
+      EHS_WAZUH_INDEXER_URL: ${EHS_WAZUH_INDEXER_URL:-https://ehs-soc-01.internal:9200}
+      EHS_WAZUH_INDEXER_USER: ${EHS_WAZUH_INDEXER_USER:-}
+      EHS_WAZUH_INDEXER_PASSWORD: ${EHS_WAZUH_INDEXER_PASSWORD:-}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker-agent-health:
+    profiles: ["wazuh"]
+    build: ../backend
+    command: ["python", "-m", "app.workers", "agent-health"]
+    environment: *wazuh-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
 volumes:
   pgdata:

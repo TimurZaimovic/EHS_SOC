@@ -6,7 +6,7 @@ import { SEVERITIES, type Asset, type SecurityEvent, type Severity } from "../ap
 import { KitsuneStrip } from "../components/Kitsune";
 import { SeverityBadge } from "../components/Severity";
 import { Empty, ErrorState, Loading } from "../components/States";
-import { isStale, relativeTime, severityLabel, sinceHours } from "../lib/format";
+import { relativeTime, reporting, severityLabel, sinceHours } from "../lib/format";
 import { useTenant } from "../tenant/TenantContext";
 
 export function countBySeverity(events: SecurityEvent[]): Record<Severity, number> {
@@ -97,12 +97,12 @@ function UrgentEvents({ events, assets }: { events: SecurityEvent[]; assets: Map
 }
 
 function SilentAssets({ assets }: { assets: Asset[] }) {
-  const silent = assets.filter((a) => a.status === "active" && isStale(a.last_seen));
+  const silent = assets.filter((a) => a.status === "active" && reporting(a) === "not_reporting");
   return (
     <section className="panel" aria-labelledby="silent-title">
       <div className="panel-pad" style={{ paddingBottom: 0 }}>
         <h2 id="silent-title">Assets not reporting</h2>
-        <p className="muted">No data for over an hour.</p>
+        <p className="muted">Their monitoring agent has stopped sending data.</p>
       </div>
       {silent.length === 0 ? (
         <Empty title={`All ${assets.length} assets are reporting`} />
