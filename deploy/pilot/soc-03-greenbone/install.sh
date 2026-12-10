@@ -3,9 +3,9 @@
 # Prerequisite: ../common/00-base.sh ehs-soc-03
 # Usage: sudo ./install.sh
 #
-# The web UI (GSA) binds to 127.0.0.1 in Greenbone's compose file. We keep it that way and
-# reach it through an SSH tunnel from the management network:
-#   ssh -L 9392:127.0.0.1:9392 <admin>@ehs-soc-03   then browse http://127.0.0.1:9392
+# The web UI binds to 127.0.0.1 in Greenbone's compose file (nginx, HTTPS on 443). We keep it
+# that way and reach it through an SSH tunnel from the management network:
+#   ssh -L 8443:127.0.0.1:443 <admin>@ehs-soc-03   then browse https://127.0.0.1:8443
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "run as root"; exit 1; }
 source /etc/ehs/pilot.env
@@ -76,9 +76,10 @@ cat <<EOF
 
 == EHS-SOC-03 ready
 GSA admin password (store in vault NOW): ${ADMIN_PW}
-Access:   ssh -L 9392:127.0.0.1:9392 <admin>@${SOC03_IP}   →  http://127.0.0.1:9392
+Access:   ssh -L 8443:127.0.0.1:443 <admin>@${SOC03_IP}   →  https://127.0.0.1:8443
+          (self-signed certificate; log in as admin)
 Before the first scan:
-  * wait until SecInfo → feed status shows all feeds current
+  * wait until Administration → Feed Status shows all feeds current (one to a few hours)
   * create scan targets ONLY for ranges approved in writing for the pilot
   * start with a small, low-impact scan in an agreed window
   * never scan production healthcare systems without written approval and a tested profile

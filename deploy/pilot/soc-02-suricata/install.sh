@@ -27,7 +27,8 @@ chmod 600 /etc/netplan/60-ehs-monitor.yaml
 netplan apply
 ip link set "$IFACE" up promisc on
 # Disable NIC offloads that break capture accuracy
-apt-get -y -q install ethtool >/dev/null
+# tcpdump is not in Ubuntu 26.04 server by default; needed to verify the mirror feed.
+apt-get -y -q install ethtool tcpdump >/dev/null
 for f in gro lro tso gso rx tx; do ethtool -K "$IFACE" "$f" off 2>/dev/null || true; done
 
 echo "== install Suricata from the OISF stable PPA"
@@ -86,6 +87,11 @@ sed -i "s|^LISTENMODE=.*|LISTENMODE=af-packet|; s|^IFACE=.*|IFACE=${IFACE}|" /et
 echo "== rules (ET Open via suricata-update)"
 suricata-update update-sources
 suricata-update enable-source et/open
+# Rule 2200121 "SURICATA Ethertype unknown" fired every 2 s on the VMware pilot (layer-2
+# housekeeping frames on the mirror) and would flood Wazuh. Disable it; add more here as
+# the pilot shows which rules are pure noise in this network.
+grep -q '^2200121' /etc/suricata/disable.conf 2>/dev/null \
+  || echo "2200121   # SURICATA Ethertype unknown: layer-2 housekeeping frames, noise on VMware" >> /etc/suricata/disable.conf
 suricata-update
 suricata -T -c /etc/suricata/suricata.yaml -v | tail -3
 
@@ -130,5 +136,8 @@ Check the mirror feed and sensor health:
   sudo tcpdump -ni ${IFACE} -c 20                     # must show traffic from other hosts
   sudo tail -f /var/log/suricata/stats.log            # capture.kernel_drops should stay ~0
   sudo jq -c 'select(.event_type=="alert")' /var/log/suricata/eve.json | tail
-Controlled test alert (from a monitored host):  curl http://testmynids.org/uid/index.html
+Controlled test alert, from a host whose traffic is mirrored (rule 2100498 matches the text):
+  curl -s -o /dev/null "http://example.com/uid=0(root)"
+then: sudo jq -c 'select(.event_type=="alert") | .alert.signature' /var/log/suricata/eve.json | tail -3
+and in Wazuh (Threat Hunting → Events): data.alert.signature_id:2100498
 EOF
