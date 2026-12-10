@@ -20,13 +20,38 @@ ADR-0002. Monitoring only: no blocking, no containment, no remediation.
 Copy `pilot.env.example` to `/etc/ehs/pilot.env` on **each** VM (`chmod 600`) and fill
 in real addresses. It contains no passwords.
 
+### SSH key (do this first)
+
+Step 1 turns off SSH password login, and refuses to run until your account has a key.
+From a Windows PC (PowerShell; OpenSSH is built in):
+
+```powershell
+ssh-keygen -t ed25519                      # once per PC; accept the default path, set a passphrase
+foreach ($ip in "<SOC01_IP>", "<SOC02_IP>", "<SOC03_IP>") {
+  type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh <admin>@$ip "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+}
+ssh <admin>@<SOC01_IP>                     # must log in without asking for the account password
+```
+
+### Copy the scripts to the VMs
+
+From the PC that has the repository (`C:\Claude\EHS_SOC` or similar):
+
+```powershell
+foreach ($ip in "<SOC01_IP>", "<SOC02_IP>", "<SOC03_IP>") { scp -r deploy\pilot <admin>@${ip}:~/ }
+```
+
+Then on each VM: `sudo install -d -m 700 /etc/ehs && sudo install -m 600 ~/pilot/pilot.env /etc/ehs/pilot.env`
+(after filling in `pilot.env`), and `cd ~/pilot`.
+
 ## 1. All VMs – base OS
 
 ```bash
 sudo ./common/00-base.sh ehs-soc-01     # resp. ehs-soc-02 / ehs-soc-03
 ```
 UTC, chrony NTP, security updates, SSH key-only, ufw deny-inbound (SSH from MGMT_CIDR).
-**Make sure your SSH key works before closing the session.**
+It stops before changing anything if your account has no SSH key, or if you are connected
+from outside `MGMT_CIDR`. **Keep your session open and test a second SSH login before closing it.**
 
 ## 2. EHS-SOC-01 – Wazuh 4.14.11 all-in-one
 

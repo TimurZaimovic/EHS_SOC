@@ -14,6 +14,32 @@ source "$ENV_FILE"
 . /etc/os-release
 [[ "$ID" == "ubuntu" && "$VERSION_ID" == "24.04" ]] || { echo "Ubuntu 24.04 required (found $PRETTY_NAME)"; exit 1; }
 
+# ---- lock-out guards: checked before anything changes ----------------------------
+# This script turns off SSH password login and allows SSH only from MGMT_CIDR. Both
+# would lock the admin out if their key or address isn't covered, so refuse first.
+ADMIN_USER="${SUDO_USER:-}"
+if [[ -z "$ADMIN_USER" || "$ADMIN_USER" == "root" ]]; then
+  echo "!! Run this with sudo from your named admin account (not as root directly)."; exit 1
+fi
+ADMIN_KEYS="$(getent passwd "$ADMIN_USER" | cut -d: -f6)/.ssh/authorized_keys"
+if ! grep -qE '^(ssh-|ecdsa-|sk-)' "$ADMIN_KEYS" 2>/dev/null; then
+  echo "!! $ADMIN_USER has no SSH key in $ADMIN_KEYS."
+  echo "!! This script disables password login, so you would be locked out."
+  echo "!! Add your public key first (see the pilot README, 'SSH key'), log in with it, then re-run."
+  exit 1
+fi
+SSH_FROM="$(who -m 2>/dev/null | sed -nE 's/.*\(([0-9a-fA-F:.]+)\).*/\1/p')"
+if [[ -n "$SSH_FROM" ]]; then
+  if ! python3 -c 'import ipaddress,sys; sys.exit(0 if ipaddress.ip_address(sys.argv[1]) in ipaddress.ip_network(sys.argv[2], strict=False) else 1)' "$SSH_FROM" "$MGMT_CIDR"; then
+    echo "!! You are connected from $SSH_FROM, which is outside MGMT_CIDR=$MGMT_CIDR."
+    echo "!! After this script, SSH is only allowed from MGMT_CIDR. Fix MGMT_CIDR in $ENV_FILE first."
+    exit 1
+  fi
+  echo "== connected from $SSH_FROM (inside MGMT_CIDR $MGMT_CIDR), key found for $ADMIN_USER"
+else
+  echo "== could not tell where this session comes from; make sure your address is inside MGMT_CIDR=$MGMT_CIDR"
+fi
+
 echo "== hostname, timezone"
 hostnamectl set-hostname "$HOST"
 timedatectl set-timezone UTC     # all platform timestamps are UTC
@@ -47,10 +73,7 @@ KbdInteractiveAuthentication no
 X11Forwarding no
 MaxAuthTries 4
 EOF
-if ! ls /home/*/.ssh/authorized_keys >/dev/null 2>&1; then
-  echo "!! No SSH authorized_keys found for any user. Password login is now disabled."
-  echo "!! Add a key before closing this session, or remove 10-ehs.conf."
-fi
+sshd -t || { echo "!! sshd config test failed; not reloading"; rm -f /etc/ssh/sshd_config.d/10-ehs.conf; exit 1; }
 systemctl reload ssh
 
 echo "== firewall baseline (deny inbound; SSH from management only)"
