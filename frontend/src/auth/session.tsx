@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { config } from "../config";
 import { CALLBACK_PATH, completeSignIn, getUserManager, signIn, signOut } from "./oidc";
 
 export interface Session {
@@ -76,7 +77,7 @@ export function OidcSession({ children }: { children: ReactNode }) {
           <h2>Sign-in didn't complete</h2>
           <p>{phase.message}</p>
           <p className="muted">
-            Check that Keycloak is reachable at {import.meta.env.VITE_OIDC_AUTHORITY ?? "http://localhost:8080/realms/ehs"}.
+            Check that Keycloak is reachable at {config().oidcAuthority}.
           </p>
           <p style={{ marginTop: "1rem" }}>
             <button type="button" className="btn" onClick={() => void signIn()}>

@@ -41,9 +41,12 @@ Status of the handover's 19 acceptance criteria. "Tested" means an automated tes
    API and human review; portal shows findings on events and on the KITSUNE page. ADR-0006,
    migration 0003.
 
+4. **Done:** portal production container (`frontend/Dockerfile`): nginx 1.30, strict CSP and
+   security headers, runtime settings, non-root, smoke test in CI. Full sign-in verified in a
+   browser against a stand-in identity server and the real API.
+
 Remaining:
 
-4. Access grants (time-limited EHS support access, criterion 10)
-5. Portal production hosting (nginx, CSP)
+5. Access grants (time-limited EHS support access, criterion 10)
 6. Lab validation of the pilot scripts on EHS-SOC-01/02/03
 7. Alerting when the Wazuh manager, indexer or ingestion itself stops (platform health channel)

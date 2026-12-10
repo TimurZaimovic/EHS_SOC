@@ -1,0 +1,31 @@
+#!/bin/sh
+# Sourced by the nginx entrypoint before the templates are rendered.
+# Validates the runtime settings, writes /config.json for the portal, and exports the
+# Keycloak origin for the Content-Security-Policy.
+# No `set -eu` here: this file is sourced, and shell options would leak into the
+# entrypoint. Errors are handled explicitly with fail().
+
+fail() { echo "ehs-portal: $*" >&2; exit 1; }
+
+: "${EHS_OIDC_AUTHORITY:?ehs-portal: set EHS_OIDC_AUTHORITY, e.g. https://sso.example.org/realms/ehs}"
+: "${EHS_OIDC_CLIENT_ID:=ehs-portal}"
+: "${EHS_API_UPSTREAM:=http://api:8000}"
+
+# Only plain URL characters: these values are written into JSON and an HTTP header.
+for v in "$EHS_OIDC_AUTHORITY" "$EHS_OIDC_CLIENT_ID" "$EHS_API_UPSTREAM"; do
+  printf '%s' "$v" | grep -Eq '^[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+$' || fail "invalid characters in setting: $v"
+done
+
+case "$EHS_OIDC_AUTHORITY" in
+  https://*) ;;
+  http://localhost:*|http://localhost/*|http://127.0.0.1:*|http://127.0.0.1/*) ;;  # development only
+  *) fail "EHS_OIDC_AUTHORITY must use https (http is allowed for localhost only)" ;;
+esac
+
+EHS_OIDC_ORIGIN="$(printf '%s' "$EHS_OIDC_AUTHORITY" | sed -E 's#^(https?://[^/]+).*#\1#')"
+export EHS_OIDC_ORIGIN EHS_API_UPSTREAM EHS_OIDC_AUTHORITY EHS_OIDC_CLIENT_ID
+
+mkdir -p /tmp/ehs || fail "cannot create /tmp/ehs"
+printf '{"oidcAuthority":"%s","oidcClientId":"%s","apiBase":"/api/v1"}\n' \
+  "$EHS_OIDC_AUTHORITY" "$EHS_OIDC_CLIENT_ID" > /tmp/ehs/config.json || fail "cannot write config.json"
+echo "ehs-portal: Keycloak $EHS_OIDC_AUTHORITY (client $EHS_OIDC_CLIENT_ID), API $EHS_API_UPSTREAM"

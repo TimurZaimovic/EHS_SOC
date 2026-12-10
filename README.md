@@ -53,6 +53,8 @@ EHS_TEST_DB_ADMIN_URL=postgresql+psycopg://postgres@localhost/postgres pytest -q
 # 3. Portal (separate terminal)
 cd frontend && npm install && npm run dev   # http://localhost:5173
 # or, with sample data and no backend:  npm run demo
+# The production-style portal container runs in the dev stack at http://localhost:8088
+# (frontend/deploy/README.md)
 ```
 
 ## Non-negotiable design rules
