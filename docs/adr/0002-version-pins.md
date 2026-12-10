@@ -42,3 +42,16 @@ native 5.x enrollment tokens, update firewall rules to 1517/TCP.
 
 System Design v1.2 §10.1 and §11.1 describe Wazuh 5.x as "current". It is pre-release;
 update both sections to reference the 4.14.x pin.
+
+
+## Addendum 2026-12-10: Ubuntu 26.04
+
+The pilot VMs were delivered with Ubuntu 26.04 LTS. Checked against vendor documentation:
+
+- **Wazuh 4.14 central components (EHS-SOC-01): Ubuntu 24.04.** Wazuh's recommended operating
+  systems list Ubuntu 16.04 to 24.04; 26.04 is not listed (some 4.14.x release notes fix
+  issues on Ubuntu 26, but that is not a support statement). EHS-SOC-01 is reinstalled on
+  24.04 and the install script refuses other versions.
+- **Suricata 8.0 (EHS-SOC-02): 24.04 or 26.04.** The OISF PPA publishes 8.0.x packages for 26.04.
+- **Greenbone CE containers (EHS-SOC-03): 24.04 or 26.04.** Docker Engine supports 26.04.
+- Wazuh agents on endpoints are unaffected.

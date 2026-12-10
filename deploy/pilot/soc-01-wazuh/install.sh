@@ -11,6 +11,9 @@
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "run as root"; exit 1; }
 source /etc/ehs/pilot.env
+. /etc/os-release
+# Wazuh lists Ubuntu up to 24.04 for the indexer, server and dashboard.
+[[ "$ID" == "ubuntu" && "$VERSION_ID" == "24.04" ]] || { echo "Wazuh server needs Ubuntu 24.04 LTS (found $PRETTY_NAME)"; exit 1; }
 
 WORKDIR=/root/wazuh-install
 install -d -m 700 "$WORKDIR"

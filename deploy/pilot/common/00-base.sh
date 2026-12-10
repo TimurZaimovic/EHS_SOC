@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# EHS pilot – base OS preparation for Ubuntu Server 24.04 LTS.
+# EHS pilot – base OS preparation for Ubuntu Server LTS.
+# EHS-SOC-01 (Wazuh server) needs 24.04: Wazuh lists Ubuntu up to 24.04 for its central
+# components. EHS-SOC-02/03 also accept 26.04 (Suricata PPA and Docker support it).
 # Usage: sudo ./00-base.sh <hostname>        (reads /etc/ehs/pilot.env)
 # Idempotent: safe to run again.
 set -euo pipefail
@@ -12,7 +14,13 @@ ENV_FILE=/etc/ehs/pilot.env
 source "$ENV_FILE"
 
 . /etc/os-release
-[[ "$ID" == "ubuntu" && "$VERSION_ID" == "24.04" ]] || { echo "Ubuntu 24.04 required (found $PRETTY_NAME)"; exit 1; }
+[[ "$ID" == "ubuntu" ]] || { echo "Ubuntu required (found $PRETTY_NAME)"; exit 1; }
+case "$HOST:$VERSION_ID" in
+  *:24.04) ;;
+  ehs-soc-01:*) echo "EHS-SOC-01 needs Ubuntu 24.04 LTS: Wazuh supports its server up to 24.04 (found $PRETTY_NAME)"; exit 1 ;;
+  *:26.04) echo "== Ubuntu 26.04 accepted for $HOST" ;;
+  *) echo "Ubuntu 24.04 or 26.04 LTS required (found $PRETTY_NAME)"; exit 1 ;;
+esac
 
 # ---- lock-out guards: checked before anything changes ----------------------------
 # This script turns off SSH password login and allows SSH only from MGMT_CIDR. Both

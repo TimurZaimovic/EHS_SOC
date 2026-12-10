@@ -11,7 +11,7 @@ ADR-0002. Monitoring only: no blocking, no containment, no remediation.
 | Item | Value / owner |
 |---|---|
 | VMs (vSphere) | EHS-SOC-01 8 vCPU/16 GB/250 GB · EHS-SOC-02 4/8/100 + 2nd NIC · EHS-SOC-03 4/8/100 |
-| OS | Ubuntu Server 24.04 LTS, static IP, DNS records, SSH key for a named admin |
+| OS | **EHS-SOC-01: Ubuntu Server 24.04 LTS** (Wazuh supports its server up to 24.04). EHS-SOC-02/03: 24.04 or 26.04 LTS. Static IP, DNS records, SSH key for a named admin |
 | Port mirror | vDS port-mirroring session → EHS-SOC-02 monitor NIC (or physical SPAN/TAP) |
 | Vault | Where generated passwords go (scripts print them once) |
 | Firebox admin | Available for syslog step |
