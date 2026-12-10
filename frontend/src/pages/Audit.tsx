@@ -13,6 +13,10 @@ const ACTION_TEXT: Record<string, string> = {
   "enrollment_token.create": "Created an enrollment token",
   "enrollment_token.revoke": "Revoked an enrollment token",
   "agent.enroll": "Enrolled an agent",
+  "agent.status_change": "Monitoring agent status changed",
+  "kitsune.run": "KITSUNE analysed an event",
+  "kitsune.tool_call": "KITSUNE looked up data",
+  "kitsune.finding.review": "Reviewed a KITSUNE finding",
 };
 
 export function actionText(action: string): string {

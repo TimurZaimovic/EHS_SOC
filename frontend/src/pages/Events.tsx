@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-import { EVENT_LIMIT, useAssets, useEvent, useEvents, useSites } from "../api/hooks";
+import { EVENT_LIMIT, useAssets, useEvent, useEvents, useFindings, useSites } from "../api/hooks";
 import { SEVERITIES, type Asset, type SecurityEvent, type Severity, type Site } from "../api/types";
+import { FindingCard } from "../components/Finding";
 import { SeverityBadge } from "../components/Severity";
 import { Empty, ErrorState, Loading, NoPermission } from "../components/States";
 import { dateTime, relativeTime, severityLabel, sinceHours } from "../lib/format";
@@ -12,10 +13,33 @@ const RANGES = { "24h": 24, "7d": 24 * 7, "30d": 24 * 30, all: null } as const;
 type Range = keyof typeof RANGES;
 const RANGE_LABEL: Record<Range, string> = { "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days", all: "Any time" };
 
-const SOURCE_LABEL: Record<string, string> = { wazuh: "Wazuh", suricata: "Suricata", firebox: "Firebox", greenbone: "Greenbone" };
+const SOURCE_LABEL: Record<string, string> = {
+  wazuh: "Wazuh",
+  suricata: "Suricata",
+  firebox: "Firebox",
+  firewall: "Firewall",
+  greenbone: "Greenbone",
+  platform: "EHS platform",
+};
 
 function sourceName(s: string) {
   return SOURCE_LABEL[s] ?? s;
+}
+
+function EventFindings({ eventId }: { eventId: string }) {
+  const q = useFindings(eventId, 5);
+  if (q.isPending || q.isError) return null;
+  return (
+    <div style={{ marginTop: "1.25rem" }}>
+      {q.data.length === 0 ? (
+        <p className="muted" style={{ fontSize: "var(--step--1)" }}>
+          KITSUNE hasn't analysed this event yet. It works through queued events during its analysis windows.
+        </p>
+      ) : (
+        q.data.map((run) => <FindingCard key={run.id} run={run} currentEventId={eventId} />)
+      )}
+    </div>
+  );
 }
 
 function EventDetail({ eventId, assets, sites, onClose }: {
@@ -25,6 +49,7 @@ function EventDetail({ eventId, assets, sites, onClose }: {
   onClose: () => void;
 }) {
   const q = useEvent(eventId);
+  const { can } = useTenant();
   if (q.isPending) return <Loading what="event" />;
   if (q.isError) return <ErrorState error={q.error} what="event" />;
   const e = q.data;
@@ -74,6 +99,7 @@ function EventDetail({ eventId, assets, sites, onClose }: {
       <p className="muted" style={{ marginTop: "1rem", fontSize: "var(--step--1)" }}>
         Only security metadata is stored. Message text from the source is dropped so that clinical content never reaches the portal.
       </p>
+      {can("kitsune:read") && <EventFindings eventId={e.event_id} />}
     </section>
   );
 }
@@ -169,7 +195,7 @@ export function EventsPage() {
       <div className="page-head">
         <div>
           <h1>Events</h1>
-          <p>Normalised security events from Wazuh, Suricata and the firewall. Newest first.</p>
+          <p>Security events from Wazuh, Suricata and the firewall, plus monitoring alerts from the EHS platform. Newest first.</p>
         </div>
       </div>
 

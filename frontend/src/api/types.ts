@@ -48,7 +48,11 @@ export interface Asset {
   criticality: string;
   status: string;
   last_seen: string | null;
+  /** Monitoring agent: enrolled (not connected yet), active, disconnected, or null (none). */
+  agent_status: AgentStatus | null;
 }
+
+export type AgentStatus = "enrolled" | "active" | "disconnected";
 
 export interface SecurityEvent {
   event_id: string;
@@ -106,4 +110,35 @@ export interface KitsuneStatus {
   paused: boolean;
   paused_reason: string | null;
   note: string;
+}
+
+/** Output of one KITSUNE run. Every fact and hypothesis cites the events it rests on. */
+export interface KitsuneFinding {
+  summary: string;
+  assessed_severity: Severity;
+  facts: { statement: string; evidence: string[] }[];
+  hypotheses: { statement: string; confidence: "low" | "medium" | "high"; evidence: string[] }[];
+  recommendations: { action: string; rationale: string }[];
+}
+
+export type KitsuneDisposition = "accepted" | "rejected" | "escalated";
+
+export interface KitsuneRun {
+  id: string;
+  status: "running" | "succeeded" | "failed" | "rejected_output";
+  model_provider: string;
+  model_id: string;
+  prompt_template_version: string;
+  input_refs: string[];
+  output: KitsuneFinding | { errors: string[] } | null;
+  tool_calls: { n: number; tool: string; outcome: "ok" | "refused" }[];
+  started_at: string;
+  finished_at: string | null;
+  disposition: KitsuneDisposition | null;
+  disposition_by: string | null;
+  disposition_at: string | null;
+}
+
+export function isFinding(o: KitsuneRun["output"]): o is KitsuneFinding {
+  return !!o && "facts" in o;
 }

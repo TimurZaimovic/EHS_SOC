@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { EVENT_LIMIT, useAsset, useEvents, useSites } from "../api/hooks";
 import { SeverityBadge } from "../components/Severity";
 import { Empty, ErrorState, Loading, NoPermission } from "../components/States";
-import { dateTime, isStale, relativeTime } from "../lib/format";
+import { dateTime, relativeTime, reporting } from "../lib/format";
 import { useTenant } from "../tenant/TenantContext";
 
 export function AssetDetailPage() {
@@ -21,7 +21,8 @@ export function AssetDetailPage() {
 
   const a = asset.data;
   const site = sites.data?.find((s) => s.id === a.site_id);
-  const stale = isStale(a.last_seen);
+  const state = reporting(a);
+  const stale = state === "not_reporting";
 
   return (
     <>
@@ -87,6 +88,16 @@ export function AssetDetailPage() {
               {relativeTime(a.last_seen)}
               {stale ? " (not reporting)" : ""}
               <div className="muted" style={{ fontWeight: 400 }}>{dateTime(a.last_seen)}</div>
+            </dd>
+            <dt>Monitoring agent</dt>
+            <dd>
+              {a.agent_status === null
+                ? "None enrolled"
+                : state === "awaiting_first_contact"
+                  ? "Enrolled, waiting for first contact"
+                  : stale
+                    ? "Stopped reporting"
+                    : "Reporting"}
             </dd>
             <dt>Operating system</dt>
             <dd>{[a.os_name, a.os_version].filter(Boolean).join(" ") || "–"}</dd>

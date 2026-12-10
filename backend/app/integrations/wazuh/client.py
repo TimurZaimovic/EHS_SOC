@@ -3,12 +3,14 @@
 VALIDATE IN LAB against Wazuh 4.14.11 before the pilot:
   * POST /security/user/authenticate      (basic auth -> JWT)
   * POST /agents  {"name", "ip"}          -> data.id, data.key
+  * GET  /agents?select=id,status,lastKeepAlive,version&limit=&offset=   (agent health)
   * POST /groups  {"group_id"}            (create if missing)
   * PUT  /agents/{id}/group/{group_id}
   * DELETE /agents?agents_list=<id>&status=all&older_than=0s
   * indexer search on wazuh-alerts-4.x-* with search_after on (timestamp, _id)
 """
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 import httpx
@@ -22,8 +24,31 @@ class RegisteredAgent:
     client_key: str
 
 
+@dataclass(frozen=True)
+class AgentKeepalive:
+    engine_agent_id: str
+    last_keepalive: datetime | None
+    version: str | None
+
+
 class WazuhError(Exception):
     pass
+
+
+def parse_keepalive(value: Any, now: datetime | None = None) -> datetime | None:
+    """Wazuh reports lastKeepAlive as ISO 8601. Never-connected agents have none, and the
+    manager itself reports a far-future placeholder: both mean "no keep-alive"."""
+    if not value:
+        return None
+    try:
+        ts = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=UTC)
+    if ts > (now or datetime.now(UTC)) + timedelta(days=1):
+        return None
+    return ts.astimezone(UTC)
 
 
 class WazuhAgentRegistry(Protocol):
@@ -32,6 +57,12 @@ class WazuhAgentRegistry(Protocol):
 
     def register_agent(self, name: str, group: str) -> RegisteredAgent: ...
     def remove_agent(self, engine_agent_id: str) -> None: ...
+
+
+class WazuhAgentStatusSource(Protocol):
+    instance_name: str
+
+    def list_agent_keepalives(self) -> list[AgentKeepalive]: ...
 
 
 class WazuhAlertSource(Protocol):
@@ -87,6 +118,29 @@ class WazuhApiClient:
     def remove_agent(self, engine_agent_id: str) -> None:
         self._call("DELETE", "/agents",
                    params={"agents_list": engine_agent_id, "status": "all", "older_than": "0s"})
+
+    def list_agent_keepalives(self, page_size: int = 500) -> list[AgentKeepalive]:
+        """Every agent's last keep-alive (manager 000 excluded). Raises WazuhError on any failure,
+        so a partial list is never mistaken for agents having gone quiet."""
+        out: list[AgentKeepalive] = []
+        offset = 0
+        try:
+            while True:
+                data = self._call("GET", "/agents", params={
+                    "select": "id,status,lastKeepAlive,version", "limit": page_size, "offset": offset})["data"]
+                items = data.get("affected_items") or []
+                for it in items:
+                    if str(it.get("id")) == "000":
+                        continue
+                    out.append(AgentKeepalive(str(it["id"]), parse_keepalive(it.get("lastKeepAlive")),
+                                              it.get("version")))
+                offset += len(items)
+                if not items or offset >= int(data.get("total_affected_items", 0)):
+                    return out
+        except httpx.HTTPError as exc:
+            raise WazuhError(f"Wazuh API unreachable: {exc.__class__.__name__}") from exc
+        except (KeyError, TypeError, ValueError) as exc:
+            raise WazuhError("Unexpected Wazuh API response for /agents") from exc
 
 
 class WazuhIndexerClient:

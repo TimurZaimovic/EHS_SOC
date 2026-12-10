@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from "react";
 
 import { ApiError } from "../api/client";
-import { useKitsunePause, useKitsuneSchedule, useKitsuneStatus } from "../api/hooks";
-import type { KitsuneStatus, KitsuneWindow } from "../api/types";
+import { Link } from "react-router-dom";
+
+import { useFindings, useKitsunePause, useKitsuneSchedule, useKitsuneStatus } from "../api/hooks";
+import { isFinding, type KitsuneStatus, type KitsuneWindow } from "../api/types";
+import { SeverityBadge } from "../components/Severity";
 import { KitsuneStateLine, KitsuneTag } from "../components/Kitsune";
 import { ErrorState, Loading, NoPermission } from "../components/States";
 import { DAY_NAMES, dateTime, dayRange, relativeTime } from "../lib/format";
@@ -191,6 +194,62 @@ function Schedule({ status, canEdit }: { status: KitsuneStatus; canEdit: boolean
   );
 }
 
+const REVIEW_TEXT = { accepted: "Accepted", rejected: "Rejected", escalated: "Escalated" } as const;
+
+function RecentFindings() {
+  const q = useFindings(undefined, 20);
+  return (
+    <section className="section" aria-labelledby="findings-title">
+      <h2 id="findings-title">Recent findings</h2>
+      <div className="panel">
+        {q.isPending ? (
+          <div className="panel-pad">
+            <Loading what="findings" />
+          </div>
+        ) : q.isError ? (
+          <ErrorState error={q.error} what="findings" />
+        ) : q.data.length === 0 ? (
+          <div className="state-box">
+            <h2>No findings yet</h2>
+            <p className="muted">Findings appear here after KITSUNE's next analysis window.</p>
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table className="data">
+              <thead>
+                <tr>
+                  <th>Assessed</th>
+                  <th>Finding</th>
+                  <th>Review</th>
+                  <th>When</th>
+                </tr>
+              </thead>
+              <tbody>
+                {q.data.map((run) =>
+                  isFinding(run.output) ? (
+                    <tr key={run.id} data-sev={run.output.assessed_severity}>
+                      <td>
+                        <SeverityBadge severity={run.output.assessed_severity} />
+                      </td>
+                      <td className="cell-title">
+                        <Link to={`/events/${run.input_refs[0]}`} className="finding-row-summary">
+                          {run.output.summary}
+                        </Link>
+                      </td>
+                      <td className="nowrap">{run.disposition ? REVIEW_TEXT[run.disposition] : <span className="muted">Not reviewed</span>}</td>
+                      <td className="nowrap muted">{relativeTime(run.finished_at ?? run.started_at)}</td>
+                    </tr>
+                  ) : null,
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function KitsunePage() {
   const { can } = useTenant();
   const status = useKitsuneStatus();
@@ -242,6 +301,8 @@ export function KitsunePage() {
             </dl>
             <p className="kitsune-note">{status.data.note}</p>
           </section>
+
+          <RecentFindings />
 
           <div className="section two-col">
             <Schedule status={status.data} canEdit={can("kitsune:control")} />

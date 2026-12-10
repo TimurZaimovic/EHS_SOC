@@ -1,6 +1,7 @@
 """Request/response models. Request models forbid unknown fields, so a client cannot
 smuggle tenant_id (or anything else) into a write."""
 from datetime import datetime
+from typing import Literal
 from zoneinfo import available_timezones
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -83,6 +84,9 @@ class AssetOut(Out):
     criticality: str
     status: str
     last_seen: datetime | None
+    # Status of the asset's monitoring agent: enrolled (never connected yet), active,
+    # disconnected (stopped reporting) or None (no agent).
+    agent_status: str | None = None
 
 
 # ---- enrollment
@@ -170,6 +174,27 @@ class KitsuneStatusOut(BaseModel):
     paused_reason: str | None
     note: str = ("KITSUNE analyses telemetry during scheduled windows. Detection and alerting "
                  "run continuously and do not depend on KITSUNE.")
+
+
+class KitsuneRunOut(Out):
+    id: str
+    status: str  # running | succeeded | failed | rejected_output
+    model_provider: str
+    model_id: str
+    prompt_template_version: str
+    input_refs: list[str]
+    output: dict | None
+    tool_calls: list[dict]
+    started_at: datetime
+    finished_at: datetime | None
+    disposition: str | None
+    disposition_by: str | None
+    disposition_at: datetime | None
+
+
+class KitsuneReview(Strict):
+    disposition: Literal["accepted", "rejected", "escalated"]
+    note: str | None = Field(default=None, max_length=500)
 
 
 class KitsuneScheduleUpdate(Strict):

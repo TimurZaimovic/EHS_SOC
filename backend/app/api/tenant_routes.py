@@ -16,7 +16,7 @@ from app.auth.context import TenantContext, UserContext, get_tenant_context, get
 from app.auth.permissions import P, permissions_for
 from app.db import get_session
 from app.ids import utcnow
-from app.models import Asset, AuditRecord, Membership, SecurityEvent, Site, Tenant
+from app.models import Agent, Asset, AuditRecord, Membership, SecurityEvent, Site, Tenant
 
 router = APIRouter(prefix="/api/v1")
 
@@ -74,6 +74,21 @@ def create_site(body: SiteCreate, ctx: TenantContext = Depends(get_tenant_contex
 
 
 # ---------------------------------------------------------------- assets
+def _with_agent_status(session: Session, tenant_id: str, assets: list[Asset]) -> list[AssetOut]:
+    """Adds each asset's monitoring-agent status. If an asset was re-enrolled, the most
+    recently enrolled non-revoked agent counts."""
+    status: dict[str, str] = {}
+    if assets:
+        rows = session.execute(
+            select(Agent.asset_id, Agent.status)
+            .where(Agent.tenant_id == tenant_id, Agent.status != "revoked",
+                   Agent.asset_id.in_([a.id for a in assets]))
+            .order_by(Agent.enrolled_at)
+        ).all()
+        status = {asset_id: st for asset_id, st in rows}  # later rows (newer agents) win
+    return [AssetOut.model_validate(a).model_copy(update={"agent_status": status.get(a.id)}) for a in assets]
+
+
 @router.get("/assets", response_model=list[AssetOut])
 def list_assets(site_id: str | None = None, ctx: TenantContext = Depends(get_tenant_context),
                 session: Session = Depends(get_session)):
@@ -81,7 +96,7 @@ def list_assets(site_id: str | None = None, ctx: TenantContext = Depends(get_ten
     q = select(Asset).where(Asset.tenant_id == ctx.tenant_id)
     if site_id:
         q = q.where(Asset.site_id == site_id)
-    return session.scalars(q.order_by(Asset.hostname)).all()
+    return _with_agent_status(session, ctx.tenant_id, list(session.scalars(q.order_by(Asset.hostname))))
 
 
 @router.get("/assets/{asset_id}", response_model=AssetOut)
@@ -91,7 +106,7 @@ def get_asset(asset_id: str, ctx: TenantContext = Depends(get_tenant_context),
     a = session.scalar(select(Asset).where(Asset.tenant_id == ctx.tenant_id, Asset.id == asset_id))
     if a is None:
         raise _not_found()
-    return a
+    return _with_agent_status(session, ctx.tenant_id, [a])[0]
 
 
 # ---------------------------------------------------------------- events
