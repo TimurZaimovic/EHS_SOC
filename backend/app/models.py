@@ -185,3 +185,23 @@ class KitsuneRun(Base):
     disposition: Mapped[str | None]
     disposition_by: Mapped[str | None]
     disposition_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AccessGrant(Base):
+    __tablename__ = "access_grants"
+    id: Mapped[str] = _id()
+    tenant_id: Mapped[str]
+    grantee_user_id: Mapped[str]
+    scope: Mapped[str]
+    reason: Mapped[str]
+    ticket_ref: Mapped[str | None]
+    duration_minutes: Mapped[int]
+    status: Mapped[str] = mapped_column(default="requested")
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
+    decided_by: Mapped[str | None]
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_note: Mapped[str | None]
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_by: Mapped[str | None]
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

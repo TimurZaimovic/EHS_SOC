@@ -13,13 +13,40 @@ export type Permission =
   | "audit:read"
   | "kitsune:read"
   | "kitsune:review"
-  | "kitsune:control";
+  | "kitsune:control"
+  | "access:request"
+  | "access:approve";
 
 export interface Membership {
   tenant_id: string;
   tenant_name: string;
   roles: string[];
   permissions: Permission[];
+  /** Set while the user holds approved, unexpired support access in this tenant. */
+  access_grant?: { id: string; scope: GrantScope; expires_at: string } | null;
+}
+
+export type GrantScope = "view" | "enrollment";
+export type GrantState = "requested" | "active" | "expired" | "rejected" | "revoked" | "cancelled";
+
+export interface AccessGrant {
+  id: string;
+  grantee_user_id: string;
+  grantee_name: string | null;
+  scope: GrantScope;
+  reason: string;
+  ticket_ref: string | null;
+  duration_minutes: number;
+  status: string;
+  state: GrantState;
+  requested_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+  starts_at: string | null;
+  expires_at: string | null;
+  revoked_by: string | null;
+  revoked_at: string | null;
 }
 
 export interface Me {

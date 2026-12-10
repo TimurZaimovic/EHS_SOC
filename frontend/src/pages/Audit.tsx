@@ -17,6 +17,12 @@ const ACTION_TEXT: Record<string, string> = {
   "kitsune.run": "KITSUNE analysed an event",
   "kitsune.tool_call": "KITSUNE looked up data",
   "kitsune.finding.review": "Reviewed a KITSUNE finding",
+  "access_grant.request": "Asked for support access",
+  "access_grant.approve": "Approved support access",
+  "access_grant.reject": "Rejected support access",
+  "access_grant.revoke": "Ended support access",
+  "access_grant.cancel": "Withdrew a support access request",
+  "access_grant.used": "Used support access",
 };
 
 export function actionText(action: string): string {

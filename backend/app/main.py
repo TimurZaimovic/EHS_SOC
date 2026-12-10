@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from sqlalchemy import text
 
-from app.api import enrollment_routes, kitsune_routes, platform_routes, tenant_routes
+from app.api import access_routes, enrollment_routes, kitsune_routes, platform_routes, tenant_routes
 from app.db import get_engine
 
 app = FastAPI(
@@ -13,6 +13,7 @@ app.include_router(tenant_routes.router)
 app.include_router(platform_routes.router)
 app.include_router(enrollment_routes.router)
 app.include_router(kitsune_routes.router)
+app.include_router(access_routes.router)
 
 
 @app.get("/health")

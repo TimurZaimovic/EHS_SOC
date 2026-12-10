@@ -3,8 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTenant } from "../tenant/TenantContext";
 import { request } from "./client";
 import type {
+  AccessGrant,
   Asset,
   AuditRecord,
+  GrantScope,
   KitsuneDisposition,
   KitsuneRun,
   KitsuneStatus,
@@ -19,7 +21,8 @@ import type {
 export const EVENT_LIMIT = 500;
 
 export function useMe() {
-  return useQuery({ queryKey: ["me"], queryFn: () => request<Me>("/me"), staleTime: 60_000 });
+  // Refetched every minute so access that was granted or has ended shows up promptly.
+  return useQuery({ queryKey: ["me"], queryFn: () => request<Me>("/me"), staleTime: 30_000, refetchInterval: 60_000 });
 }
 
 // Every tenant-scoped query includes the tenant id in its key, so switching tenant
@@ -146,6 +149,42 @@ export function useReviewFinding() {
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["findings", tenantId] });
+      void qc.invalidateQueries({ queryKey: ["audit", tenantId] });
+    },
+  });
+}
+
+export function useAccessGrants(enabled: boolean) {
+  const { tenantId } = useTenant();
+  return useQuery({
+    queryKey: ["grants", tenantId],
+    queryFn: () => request<AccessGrant[]>("/access-grants", { tenantId }),
+    enabled,
+    refetchInterval: 30_000,
+  });
+}
+
+export function useRequestAccess() {
+  const { tenantId } = useTenant();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { scope: GrantScope; reason: string; ticket_ref: string | null; duration_minutes: number }) =>
+      request<AccessGrant>("/access-grants", { method: "POST", tenantId, body }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["grants", tenantId] }),
+  });
+}
+
+export type GrantAction = "approve" | "reject" | "revoke";
+
+export function useGrantAction() {
+  const { tenantId } = useTenant();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, action, note }: { id: string; action: GrantAction; note: string | null }) =>
+      request<AccessGrant>(`/access-grants/${encodeURIComponent(id)}/${action}`, { method: "POST", tenantId, body: { note } }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["grants", tenantId] });
+      void qc.invalidateQueries({ queryKey: ["me"] });
       void qc.invalidateQueries({ queryKey: ["audit", tenantId] });
     },
   });
