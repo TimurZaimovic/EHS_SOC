@@ -10,11 +10,12 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.auth.oidc import TokenError, has_mfa, verify_access_token
-from app.auth.permissions import PRIVILEGED_ROLES, P, permissions_for
+from app import audit
+from app.auth.permissions import GRANT_SCOPES, GRANTEE_ROLES, PRIVILEGED_ROLES, P, permissions_for
 from app.config import get_settings
 from app.db import get_session, set_db_context
 from app.ids import new_id, utcnow
-from app.models import Membership, User
+from app.models import AccessGrant, Membership, User
 
 
 @dataclass
@@ -32,6 +33,8 @@ class TenantContext:
     permissions: frozenset[P]
     correlation_id: str
     available_tenants: list[str] = field(default_factory=list)
+    # Set while the caller is using an approved support access grant in this tenant.
+    access_grant_id: str | None = None
 
     def require(self, perm: P) -> None:
         if perm not in self.permissions:
@@ -69,6 +72,7 @@ def get_user_context(request: Request, session: Session = Depends(get_session)) 
 
 
 def get_tenant_context(
+    request: Request,
     uctx: UserContext = Depends(get_user_context),
     session: Session = Depends(get_session),
     x_ehs_tenant: str | None = Header(default=None),
@@ -101,13 +105,35 @@ def get_tenant_context(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "MFA required for this role")
 
     set_db_context(session, user_id=uctx.user.id, tenant_id=tenant_id)
+    permissions = permissions_for(roles)
+
+    # An approved, unexpired support access grant adds its scope's permissions. Expiry is
+    # checked on every request, so nothing has to run for a grant to end on time.
+    grant_id = None
+    if roles & GRANTEE_ROLES:
+        grant = session.scalar(
+            select(AccessGrant).where(
+                AccessGrant.tenant_id == tenant_id, AccessGrant.grantee_user_id == uctx.user.id,
+                AccessGrant.status == "approved", AccessGrant.starts_at <= now, AccessGrant.expires_at > now,
+            ).order_by(AccessGrant.expires_at.desc()).limit(1)
+        )
+        if grant is not None:
+            grant_id = grant.id
+            permissions = permissions | GRANT_SCOPES[grant.scope]
+            # The tenant sees every request made under a grant in its audit log.
+            audit.record(session, tenant_id=tenant_id, actor_type="user", actor_id=uctx.user.id,
+                         action="access_grant.used", target_type="access_grant", target_id=grant.id,
+                         details={"method": request.method, "path": request.url.path[:200]},
+                         correlation_id=uctx.correlation_id)
+
     return TenantContext(
         user=uctx.user,
         tenant_id=tenant_id,
         roles=roles,
-        permissions=permissions_for(roles),
+        permissions=permissions,
         correlation_id=uctx.correlation_id,
         available_tenants=tenants,
+        access_grant_id=grant_id,
     )
 
 

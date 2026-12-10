@@ -1,9 +1,51 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 
+import { useAccessGrants, useGrantAction } from "../api/hooks";
 import { useSession } from "../auth/session";
-import { roleName } from "../lib/format";
+import { dateTime, relativeTime, roleName } from "../lib/format";
 import { useTenant } from "../tenant/TenantContext";
+
+/** Shown on every page while the user is working under someone else's approval. */
+function GrantBanner() {
+  const { membership } = useTenant();
+  const end = useGrantAction();
+  const g = membership.access_grant;
+  if (!g) return null;
+  return (
+    <div className="grant-banner" role="status">
+      <p>
+        <strong>You're using support access in {membership.tenant_name}</strong>, until {dateTime(g.expires_at)} (
+        {relativeTime(g.expires_at)}). The tenant's administrators can see everything you open.
+      </p>
+      <button
+        type="button"
+        className="btn btn-quiet"
+        disabled={end.isPending}
+        onClick={() => end.mutate({ id: g.id, action: "revoke", note: "Ended by the engineer" })}
+      >
+        End access now
+      </button>
+    </div>
+  );
+}
+
+function AccessNavLink() {
+  const { can } = useTenant();
+  const isAdmin = can("access:approve");
+  const grants = useAccessGrants(isAdmin);
+  const waiting = (grants.data ?? []).filter((g) => g.state === "requested").length;
+  return (
+    <NavLink to="/access">
+      Support access
+      {waiting > 0 && (
+        <span className="nav-badge" aria-label={`${waiting} waiting for approval`}>
+          {waiting}
+        </span>
+      )}
+    </NavLink>
+  );
+}
 
 export function Layout() {
   const { me, membership, selectTenant, can } = useTenant();
@@ -60,6 +102,7 @@ export function Layout() {
             </NavLink>
           )}
           {can("audit:read") && <NavLink to="/audit">Audit log</NavLink>}
+          {(can("access:approve") || can("access:request") || can("audit:read")) && <AccessNavLink />}
         </nav>
 
         <div className="sidebar-foot">
@@ -71,6 +114,7 @@ export function Layout() {
         </div>
       </aside>
       <main id="main">
+        <GrantBanner />
         <Outlet />
       </main>
     </div>

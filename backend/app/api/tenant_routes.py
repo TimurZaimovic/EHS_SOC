@@ -6,14 +6,14 @@ Objects in other tenants return 404, identical to objects that do not exist."""
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import audit
-from app.api.schemas import AssetOut, AuditOut, EventOut, MembershipOut, MeOut, SiteCreate, SiteOut
+from app.api.schemas import ActiveGrantOut, AssetOut, AuditOut, EventOut, MembershipOut, MeOut, SiteCreate, SiteOut
 from app.auth.context import TenantContext, UserContext, get_tenant_context, get_user_context
-from app.auth.permissions import P, permissions_for
+from app.auth.permissions import GRANT_SCOPES, GRANTEE_ROLES, P, permissions_for
 from app.db import get_session
 from app.ids import utcnow
 from app.models import Agent, Asset, AuditRecord, Membership, SecurityEvent, Site, Tenant
@@ -39,14 +39,23 @@ def me(uctx: UserContext = Depends(get_user_context), session: Session = Depends
     by_tenant: dict[str, tuple[str, set[str]]] = {}
     for tenant_id, name, role in rows:
         by_tenant.setdefault(tenant_id, (name, set()))[1].add(role)
+    # Active support access grants (the caller's own only; see ehs_my_active_grants).
+    grants = {r.tenant_id: r for r in session.execute(text("SELECT * FROM ehs_my_active_grants()"))}
+
+    def membership(t: str, name: str, roles: set[str]) -> MembershipOut:
+        perms = permissions_for(roles)
+        g = grants.get(t) if roles & GRANTEE_ROLES else None
+        if g is not None:
+            perms = perms | GRANT_SCOPES[g.scope]
+        return MembershipOut(
+            tenant_id=t, tenant_name=name, roles=sorted(roles), permissions=sorted(perms),
+            access_grant=ActiveGrantOut(id=g.grant_id, scope=g.scope, expires_at=g.expires_at) if g else None)
+
     u = uctx.user
     return MeOut(
         id=u.id, email=u.email, display_name=u.display_name, platform_role=u.platform_role,
-        memberships=[
-            MembershipOut(tenant_id=t, tenant_name=name, roles=sorted(roles),
-                          permissions=sorted(permissions_for(roles)))
-            for t, (name, roles) in sorted(by_tenant.items(), key=lambda kv: kv[1][0])
-        ],
+        memberships=[membership(t, name, roles)
+                     for t, (name, roles) in sorted(by_tenant.items(), key=lambda kv: kv[1][0])],
     )
 
 

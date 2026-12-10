@@ -5,6 +5,7 @@
  */
 import { ApiError, type Transport } from "./client";
 import type {
+  AccessGrant,
   Asset,
   AuditRecord,
   KitsuneDisposition,
@@ -20,12 +21,15 @@ import type {
 
 const ADMIN: Permission[] = [
   "sites:read", "sites:write", "assets:read", "enrollment:read", "enrollment:write",
-  "events:read", "audit:read", "kitsune:read", "kitsune:review", "kitsune:control",
+  "events:read", "audit:read", "kitsune:read", "kitsune:review", "kitsune:control", "access:approve",
 ];
 const ANALYST: Permission[] = ["sites:read", "assets:read", "events:read", "kitsune:read", "kitsune:review"];
+// Support engineer holding an approved "view" grant (role permissions + grant scope).
+const ENGINEER_WITH_GRANT: Permission[] = ["sites:read", "assets:read", "access:request", "events:read", "kitsune:read", "enrollment:read"];
 
 const T_ALPHA = "01JDEMOTENANTALPHA00000000";
 const T_BETA = "01JDEMOTENANTBETA000000000";
+const T_GAMMA = "01JDEMOTENANTGAMMA00000000";
 
 const me: Me = {
   id: "01JDEMOUSER000000000000000",
@@ -34,6 +38,8 @@ const me: Me = {
   platform_role: null,
   memberships: [
     { tenant_id: T_BETA, tenant_name: "Clinic Beta", roles: ["ehs_soc_analyst"], permissions: ANALYST },
+    { tenant_id: T_GAMMA, tenant_name: "Clinic Gamma", roles: ["ehs_support_engineer"], permissions: ENGINEER_WITH_GRANT,
+      access_grant: { id: "01JDEMOGRANTGAMMA000000000", scope: "view", expires_at: new Date(Date.now() + 47 * 60_000).toISOString() } },
     { tenant_id: T_ALPHA, tenant_name: "Hospital Alpha", roles: ["tenant_admin"], permissions: ADMIN },
   ],
 };
@@ -48,6 +54,9 @@ const sites: Record<string, Site[]> = {
   ],
   [T_BETA]: [
     { id: "S-BETA-HQ", name: "Clinic", timezone: "Europe/Sarajevo", location_label: null, status: "active" },
+  ],
+  [T_GAMMA]: [
+    { id: "S-GAMMA-HQ", name: "Clinic", timezone: "Europe/Sarajevo", location_label: null, status: "active" },
   ],
 };
 
@@ -75,6 +84,9 @@ const assets: Record<string, Asset[]> = {
   [T_BETA]: [
     asset("B1", "S-BETA-HQ", "server", "beta-dc01", "Windows Server", "2022", "high", 1),
     asset("B2", "S-BETA-HQ", "endpoint", "beta-desk-01", "Windows", "11 24H2", "normal", 5),
+  ],
+  [T_GAMMA]: [
+    asset("G1", "S-GAMMA-HQ", "server", "gamma-app01", "Ubuntu", "24.04", "high", 25),
   ],
 };
 
@@ -124,6 +136,9 @@ const events: Record<string, SecurityEvent[]> = {
   [T_BETA]: [
     ev(T_BETA, 15, "medium", "authentication", "Multiple failed logons for one account", "B1", "wazuh", "60122"),
     ev(T_BETA, 300, "low", "system", "Windows service installed", "B2", "wazuh", "61138"),
+  ],
+  [T_GAMMA]: [
+    ev(T_GAMMA, 14, "medium", "platform", "Monitoring agent stopped reporting (no contact for over 10 min)", "G1", "platform", "ehs-agent-offline"),
   ],
 };
 
@@ -182,6 +197,7 @@ const findings: Record<string, KitsuneRun[]> = {
     }),
   ],
   [T_BETA]: [],
+  [T_GAMMA]: [],
 };
 
 const defaultWindows: KitsuneWindow[] = [
@@ -191,6 +207,7 @@ const defaultWindows: KitsuneWindow[] = [
 const kitsune: Record<string, { timezone: string; windows: KitsuneWindow[]; paused: boolean; reason: string | null }> = {
   [T_ALPHA]: { timezone: "Europe/Sarajevo", windows: defaultWindows, paused: false, reason: null },
   [T_BETA]: { timezone: "Europe/Sarajevo", windows: defaultWindows, paused: true, reason: "Provider review in progress" },
+  [T_GAMMA]: { timezone: "Europe/Sarajevo", windows: defaultWindows, paused: false, reason: null },
 };
 
 const audit: Record<string, AuditRecord[]> = {
@@ -200,6 +217,36 @@ const audit: Record<string, AuditRecord[]> = {
     { id: "AU1", actor_type: "user", actor_id: "01JPLATFORMADMIN0000000000", action: "tenant.provisioned", target_type: "tenant", target_id: T_ALPHA, outcome: "success", reason: null, correlation_id: "c-03", occurred_at: ago(60 * 48) },
   ],
   [T_BETA]: [],
+  [T_GAMMA]: [],
+};
+
+function grant(id: string, who: string, name: string, state: AccessGrant["state"], minAgo: number, extra: Partial<AccessGrant> = {}): AccessGrant {
+  return {
+    id, grantee_user_id: who, grantee_name: name, scope: "view", duration_minutes: 120, status: state === "active" ? "approved" : state,
+    state, reason: "", ticket_ref: null, requested_at: ago(minAgo), decided_by: null, decided_at: null, decision_note: null,
+    starts_at: null, expires_at: null, revoked_by: null, revoked_at: null, ...extra,
+  };
+}
+
+const grants: Record<string, AccessGrant[]> = {
+  [T_ALPHA]: [
+    grant("01JDEMOGRANTALPHA100000000", "01JDEMOENGINEERKENAN000000", "Kenan Begić", "requested", 8, {
+      reason: "Agent on alpha-er-ws07 stopped reporting two hours ago; need to check its recent events before the site visit.",
+      ticket_ref: "SUP-1187", duration_minutes: 120,
+    }),
+    grant("01JDEMOGRANTALPHA000000000", "01JDEMOENGINEERKENAN000000", "Kenan Begić", "expired", 60 * 50, {
+      reason: "Enrol the two new laboratory workstations.", scope: "enrollment", duration_minutes: 240, ticket_ref: "SUP-1102",
+      decided_by: me.id, decided_at: ago(60 * 49.9), starts_at: ago(60 * 49.9), expires_at: ago(60 * 45.9),
+    }),
+  ],
+  [T_BETA]: [],
+  [T_GAMMA]: [
+    grant("01JDEMOGRANTGAMMA000000000", me.id, me.display_name ?? "You", "active", 80, {
+      reason: "Investigating the offline agent on gamma-app01 at the clinic's request.", ticket_ref: "SUP-1190",
+      decided_by: "01JDEMOGAMMAADMIN000000000", decided_at: ago(73), starts_at: ago(73), expires_at: new Date(Date.now() + 47 * 60_000).toISOString(),
+      decision_note: "Fine, until the end of the morning.",
+    }),
+  ],
 };
 
 /** Mirrors backend/app/kitsune/schedule.py closely enough for a demo. */
@@ -232,7 +279,7 @@ function record(tenant: string, action: string, reason: string | null) {
   });
 }
 
-export const demoTransport: Transport = async (path, { method = "GET", tenantId, body }) => {
+const handle: Transport = async (path, { method = "GET", tenantId, body }) => {
   await new Promise((r) => setTimeout(r, 150));
   const url = new URL(path, "http://demo");
   const p = url.pathname;
@@ -273,6 +320,44 @@ export const demoTransport: Transport = async (path, { method = "GET", tenantId,
     return e;
   }
   if (p === "/audit") return need("audit:read"), audit[t];
+  if (p === "/access-grants" && method === "GET") {
+    if (!m.permissions.some((x) => x === "access:approve" || x === "access:request" || x === "audit:read")) throw new ApiError(403, "Not permitted");
+    return m.permissions.includes("access:approve") || m.permissions.includes("audit:read")
+      ? grants[t]
+      : grants[t]!.filter((g) => g.grantee_user_id === me.id);
+  }
+  if (p === "/access-grants" && method === "POST") {
+    need("access:request");
+    const b = body as { scope: AccessGrant["scope"]; reason: string; ticket_ref: string | null; duration_minutes: number };
+    const g = grant(`01JDEMOGRANT${Date.now()}`.slice(0, 26), me.id, me.display_name ?? "You", "requested", 0, b);
+    grants[t]!.unshift(g);
+    return g;
+  }
+  const ga = p.match(/^\/access-grants\/([^/]+)\/(approve|reject|revoke)$/);
+  if (ga && method === "POST") {
+    const g = grants[t]!.find((x) => x.id === decodeURIComponent(ga[1]!));
+    if (!g) throw new ApiError(404, "Not found");
+    const note = (body as { note: string | null }).note;
+    const now = new Date().toISOString();
+    if (ga[2] === "approve" && g.state === "requested") {
+      need("access:approve");
+      Object.assign(g, { state: "active", status: "approved", decided_by: me.id, decided_at: now, decision_note: note,
+        starts_at: now, expires_at: new Date(Date.now() + g.duration_minutes * 60_000).toISOString() });
+    } else if (ga[2] === "reject" && g.state === "requested") {
+      need("access:approve");
+      Object.assign(g, { state: "rejected", status: "rejected", decided_by: me.id, decided_at: now, decision_note: note });
+    } else if (ga[2] === "revoke" && (g.state === "active" || g.state === "requested")) {
+      const ended = g.state === "active";
+      Object.assign(g, { state: ended ? "revoked" : "cancelled", status: ended ? "revoked" : "cancelled", revoked_by: me.id, revoked_at: now });
+      if (ended) {
+        const mm = me.memberships.find((x) => x.access_grant?.id === g.id);
+        if (mm) { mm.access_grant = null; mm.permissions = ["sites:read", "assets:read", "access:request"]; }
+      }
+    } else throw new ApiError(409, `This grant is ${g.state}`);
+    audit[t]?.unshift({ id: `AU${Date.now()}`, actor_type: "user", actor_id: me.id, action: `access_grant.${ga[2]}`, target_type: "access_grant",
+      target_id: g.id, outcome: "success", reason: note, correlation_id: crypto.randomUUID(), occurred_at: now });
+    return g;
+  }
   if (p === "/kitsune/status") return need("kitsune:read"), kitsuneStatus(t);
   if (p === "/kitsune/findings") {
     need("kitsune:read");
@@ -309,6 +394,12 @@ export const demoTransport: Transport = async (path, { method = "GET", tenantId,
     return undefined;
   }
   throw new ApiError(404, "Not found");
+};
+
+// Like a real API, every answer is a fresh copy: the page must never share objects with the "server".
+export const demoTransport: Transport = async (path, opts) => {
+  const result = await handle(path, opts);
+  return result === undefined ? undefined : structuredClone(result);
 };
 
 export const demoUser = { name: me.display_name ?? "Demo user" };

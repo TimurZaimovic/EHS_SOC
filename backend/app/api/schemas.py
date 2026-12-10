@@ -16,13 +16,20 @@ class Out(BaseModel):
 
 
 # ---- identity
+class ActiveGrantOut(BaseModel):
+    id: str
+    scope: str
+    expires_at: datetime
+
+
 class MembershipOut(Out):
     tenant_id: str
     tenant_name: str
     roles: list[str]
-    # What the caller may do in this tenant. For display only (e.g. hiding a button):
-    # every endpoint still enforces its own permission check.
+    # What the caller may do in this tenant, including an active access grant. For
+    # display only (e.g. hiding a button): every endpoint still enforces its own check.
     permissions: list[str]
+    access_grant: ActiveGrantOut | None = None
 
 
 class MeOut(Out):
@@ -212,3 +219,36 @@ class KitsuneScheduleUpdate(Strict):
 class KitsunePause(Strict):
     paused: bool
     reason: str | None = Field(default=None, max_length=300)
+
+
+# ---- support access grants
+class AccessGrantCreate(Strict):
+    scope: Literal["view", "enrollment"]
+    reason: str = Field(min_length=10, max_length=500)
+    ticket_ref: str | None = Field(default=None, max_length=100)
+    duration_minutes: int = Field(ge=15, le=1440)
+
+
+class AccessGrantDecision(Strict):
+    note: str | None = Field(default=None, max_length=500)
+
+
+class AccessGrantOut(Out):
+    id: str
+    grantee_user_id: str
+    grantee_name: str | None = None
+    scope: str
+    reason: str
+    ticket_ref: str | None
+    duration_minutes: int
+    status: str
+    # status plus time: requested | active | expired | rejected | revoked | cancelled
+    state: str = ""
+    requested_at: datetime
+    decided_by: str | None
+    decided_at: datetime | None
+    decision_note: str | None
+    starts_at: datetime | None
+    expires_at: datetime | None
+    revoked_by: str | None
+    revoked_at: datetime | None

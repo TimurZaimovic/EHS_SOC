@@ -5,6 +5,7 @@ import { ApiError } from "./api/client";
 import { useMe } from "./api/hooks";
 import { Layout } from "./components/Layout";
 import { ErrorState } from "./components/States";
+import { AccessPage } from "./pages/Access";
 import { AssetDetailPage } from "./pages/AssetDetail";
 import { AssetsPage } from "./pages/Assets";
 import { AuditPage } from "./pages/Audit";
@@ -52,6 +53,7 @@ export function AppRoutes() {
         <Route path="assets/:assetId" element={<AssetDetailPage />} />
         <Route path="kitsune" element={<KitsunePage />} />
         <Route path="audit" element={<AuditPage />} />
+        <Route path="access" element={<AccessPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

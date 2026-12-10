@@ -14,7 +14,7 @@ Status of the handover's 19 acceptance criteria. "Tested" means an automated tes
 | 7 | End-to-end events attributed to tenant and site | **Tested** with Wazuh alert fixtures; live pilot test pending |
 | 8 | 180-day retention verified | Not built (needs indexer ISM policy + tests) |
 | 9 | On-prem monitoring during WAN loss | Not built (Phase 7) |
-| 10 | Remote EHS access approved, time-limited, revocable | Not built (access_grants next) |
+| 10 | Remote EHS access approved, time-limited, revocable | **Tested**: support engineers request access per tenant; only that tenant's admin can approve (never self-approval, also a DB constraint); access ends on time, can be ended early, is limited to its scope and tenant, needs MFA; every step and every request under a grant is audited. ADR-0007 |
 | 11 | Backup restoration tested | Not built |
 | 12 | Tenant export and deletion tested | Not built |
 | 13 | Incident evidence retention tested | Not built (incidents in Sprint 3) |
@@ -45,8 +45,10 @@ Status of the handover's 19 acceptance criteria. "Tested" means an automated tes
    security headers, runtime settings, non-root, smoke test in CI. Full sign-in verified in a
    browser against a stand-in identity server and the real API.
 
+5. **Done:** support access grants (criterion 10): API, migration 0004, portal page for tenant
+   admins (approve/reject/end, count in the menu) and engineers (request, banner while active).
+
 Remaining:
 
-5. Access grants (time-limited EHS support access, criterion 10)
 6. Lab validation of the pilot scripts on EHS-SOC-01/02/03
 7. Alerting when the Wazuh manager, indexer or ingestion itself stops (platform health channel)

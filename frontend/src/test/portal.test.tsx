@@ -113,7 +113,7 @@ describe("portal", () => {
     const me = await demoMe();
     const viewerOnly: Me = {
       ...me,
-      memberships: [{ ...me.memberships[1]!, permissions: ["kitsune:read", "events:read"] as Permission[] }],
+      memberships: [{ ...me.memberships.find((m) => m.tenant_id === "01JDEMOTENANTALPHA00000000")!, permissions: ["kitsune:read", "events:read"] as Permission[] }],
     };
     renderPortal(viewerOnly, "/kitsune");
     expect(await screen.findByRole("heading", { name: "Analysis windows" })).toBeInTheDocument();
@@ -143,10 +143,45 @@ describe("KITSUNE findings", () => {
     const me = await demoMe();
     const readOnly: Me = {
       ...me,
-      memberships: [{ ...me.memberships[1]!, permissions: ["kitsune:read", "events:read"] as Permission[] }],
+      memberships: [{ ...me.memberships.find((m) => m.tenant_id === "01JDEMOTENANTALPHA00000000")!, permissions: ["kitsune:read", "events:read"] as Permission[] }],
     };
     renderPortal(readOnly, "/events/01JDEMOEVENT00000000000003");
     const card = await screen.findByRole("article", { name: "KITSUNE finding" });
     expect(within(card).queryByRole("button", { name: /Review/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("support access", () => {
+  it("lets a tenant admin approve a waiting request, and shows the count in the menu", async () => {
+    const me = await demoMe();
+    sessionStorage.setItem("ehs.selectedTenant", "01JDEMOTENANTALPHA00000000");
+    renderPortal(me, "/access");
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(await within(nav).findByLabelText("1 waiting for approval")).toBeInTheDocument();
+
+    const card = await screen.findByRole("article", { name: /Support access for Kenan/ });
+    expect(within(card).getByText(/alpha-er-ws07 stopped reporting/)).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: "Approve for 2 h" }));
+    await userEvent.click(within(card).getByRole("button", { name: "Approve for 2 h" }));
+    expect(await within(card).findByText("Active")).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "End access now" })).toBeInTheDocument();
+  });
+
+  it("tells an engineer when they're working under someone else's approval", async () => {
+    const me = await demoMe();
+    sessionStorage.setItem("ehs.selectedTenant", "01JDEMOTENANTGAMMA00000000");
+    renderPortal(me);
+    expect(await screen.findByText(/You're using support access in Clinic Gamma/)).toBeInTheDocument();
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(within(nav).getByRole("link", { name: "Events" })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "Audit log" })).not.toBeInTheDocument();
+  });
+
+  it("hides support access from roles that have nothing to do with it", async () => {
+    const me = await demoMe();
+    sessionStorage.setItem("ehs.selectedTenant", "01JDEMOTENANTBETA000000000"); // analyst
+    renderPortal(me);
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(within(nav).queryByRole("link", { name: /Support access/ })).not.toBeInTheDocument();
   });
 });
