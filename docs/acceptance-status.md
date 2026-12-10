@@ -25,9 +25,16 @@ Status of the handover's 19 acceptance criteria. "Tested" means an automated tes
 | 18 | KITSUNE cannot execute prohibited actions | Sprint 2 (tool allowlist; no write tools exist) |
 | 19 | Every AI run and tool action audited | `kitsune_runs` table ready; Sprint 2 |
 
-## Next sprint (proposed)
+## Sprint 2 progress
 
-1. React portal: login (Keycloak PKCE), tenant overview, events, assets, KITSUNE status panel, audit
+1. **Done:** React portal (`frontend/`): Keycloak PKCE sign-in, tenant switcher, overview, events,
+   assets, KITSUNE status/schedule/pause, audit log. 37 frontend tests. Not yet tested against a
+   live Keycloak; production hosting (nginx + CSP) still to do. See ADR-0005.
+   API additions: `/me` returns roles and permissions per tenant and omits expired memberships;
+   KITSUNE status returns the schedule and pause reason.
+
+Remaining:
+
 2. Agent last-seen monitor → platform-health events (criterion 6)
 3. KITSUNE worker with mock provider: queue processing within windows, evidence-referenced
    output schema, tool allowlist, run audit (criteria 15–19)

@@ -9,3 +9,5 @@ deploy/.env
 *.pem
 node_modules/
 dist/
+*.local
+*.tsbuildinfo

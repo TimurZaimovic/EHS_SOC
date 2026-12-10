@@ -56,6 +56,8 @@ def test_status_endpoint_and_pause_is_audited(client, world):
                       json={"paused": True, "reason": "maintenance"}).status_code == 204
     st = client.get("/api/v1/kitsune/status", headers=auth("alice-admin-a")).json()
     assert st["state"] == "paused" and st["next_scheduled_analysis"] is None
+    assert st["paused"] is True and st["paused_reason"] == "maintenance"
+    assert isinstance(st["windows"], list)
     actions = [a["action"] for a in client.get("/api/v1/audit", headers=auth("alice-admin-a")).json()]
     assert "kitsune.pause" in actions
     client.put("/api/v1/kitsune/pause", headers=auth("alice-admin-a"), json={"paused": False})

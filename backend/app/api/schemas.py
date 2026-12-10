@@ -18,7 +18,10 @@ class Out(BaseModel):
 class MembershipOut(Out):
     tenant_id: str
     tenant_name: str
-    role: str
+    roles: list[str]
+    # What the caller may do in this tenant. For display only (e.g. hiding a button):
+    # every endpoint still enforces its own permission check.
+    permissions: list[str]
 
 
 class MeOut(Out):
@@ -162,6 +165,9 @@ class KitsuneStatusOut(BaseModel):
     next_scheduled_analysis: datetime | None
     queue_size: int
     timezone: str
+    windows: list[dict]
+    paused: bool
+    paused_reason: str | None
     note: str = ("KITSUNE analyses telemetry during scheduled windows. Detection and alerting "
                  "run continuously and do not depend on KITSUNE.")
 

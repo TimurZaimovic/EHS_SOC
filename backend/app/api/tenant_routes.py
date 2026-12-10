@@ -6,15 +6,16 @@ Objects in other tenants return 404, identical to objects that do not exist."""
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import audit
 from app.api.schemas import AssetOut, AuditOut, EventOut, MembershipOut, MeOut, SiteCreate, SiteOut
 from app.auth.context import TenantContext, UserContext, get_tenant_context, get_user_context
-from app.auth.permissions import P
+from app.auth.permissions import P, permissions_for
 from app.db import get_session
+from app.ids import utcnow
 from app.models import Asset, AuditRecord, Membership, SecurityEvent, Site, Tenant
 
 router = APIRouter(prefix="/api/v1")
@@ -26,16 +27,26 @@ def _not_found() -> HTTPException:
 
 @router.get("/me", response_model=MeOut)
 def me(uctx: UserContext = Depends(get_user_context), session: Session = Depends(get_session)):
+    # Same membership filter as get_tenant_context, so the portal never offers a tenant
+    # the API would refuse.
     rows = session.execute(
         select(Membership.tenant_id, Tenant.name, Membership.role)
         .join(Tenant, Tenant.id == Membership.tenant_id)
-        .where(Membership.user_id == uctx.user.id, Membership.status == "active")
-        .order_by(Tenant.name)
+        .where(Membership.user_id == uctx.user.id, Membership.status == "active",
+               or_(Membership.expires_at.is_(None), Membership.expires_at > utcnow()))
+        .order_by(Tenant.name, Membership.role)
     ).all()
+    by_tenant: dict[str, tuple[str, set[str]]] = {}
+    for tenant_id, name, role in rows:
+        by_tenant.setdefault(tenant_id, (name, set()))[1].add(role)
     u = uctx.user
     return MeOut(
         id=u.id, email=u.email, display_name=u.display_name, platform_role=u.platform_role,
-        memberships=[MembershipOut(tenant_id=t, tenant_name=n, role=r) for t, n, r in rows],
+        memberships=[
+            MembershipOut(tenant_id=t, tenant_name=name, roles=sorted(roles),
+                          permissions=sorted(permissions_for(roles)))
+            for t, (name, roles) in sorted(by_tenant.items(), key=lambda kv: kv[1][0])
+        ],
     )
 
 
