@@ -29,5 +29,6 @@
 ## Consequences
 
 - A reload costs one redirect to Keycloak.
-- A strict Content-Security-Policy on the production host is still required (XSS is the main
-  remaining token-theft path).
+- XSS is the main remaining token-theft path. The production container sets a strict
+  Content-Security-Policy (scripts only from the portal, network calls only to the portal and
+  Keycloak); see `frontend/deploy/README.md`.

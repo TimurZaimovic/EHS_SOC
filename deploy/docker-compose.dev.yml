@@ -50,6 +50,17 @@ services:
       keycloak: { condition: service_started }
     ports: ["127.0.0.1:8000:8000"]
 
+  # The portal as it runs in production: nginx serving the build, /api proxied to the API.
+  # http://localhost:8088  (the Vite dev server on :5173 remains the way to develop)
+  portal:
+    build: ../frontend
+    environment:
+      EHS_OIDC_AUTHORITY: http://localhost:8080/realms/ehs
+      EHS_API_UPSTREAM: http://api:8000
+    depends_on:
+      api: { condition: service_started }
+    ports: ["127.0.0.1:8088:8080"]
+
   # KITSUNE worker with the test provider. Analyses queued events inside each tenant's
   # analysis windows only.
   worker-kitsune:

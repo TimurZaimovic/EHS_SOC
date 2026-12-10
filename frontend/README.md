@@ -29,8 +29,9 @@ Demo mode only exists on the dev server. Production builds don't contain it (CI 
    The dev server forwards `/api` to `http://localhost:8000`, so the browser only talks to one
    origin. Set `EHS_API_ORIGIN` to point it elsewhere.
 
-Settings are in `.env.example` (Keycloak URL, client id, API path). They end up in the browser
-bundle, so they must never contain secrets.
+For the dev server, settings are in `.env.example` (Keycloak URL, client id, API path). In the
+container they come from environment variables instead (see deploy/README.md). Either way they
+reach the browser, so they must never contain secrets.
 
 ## How it works
 
@@ -52,10 +53,14 @@ npm test
 npm run build
 ```
 
+## Production
+
+`Dockerfile` builds an nginx image that serves the portal, forwards `/api/` and sets a strict
+Content-Security-Policy. Settings (Keycloak address, API upstream) are read at start-up. See
+[deploy/README.md](deploy/README.md).
+
 ## Not done yet
 
-- Production hosting: an nginx (or similar) container serving `dist/` and the API on one origin,
-  with a strict Content-Security-Policy. Needed before the portal leaves the dev environment.
 - Enrollment token management, sites admin, platform (tenant) admin pages.
 - KITSUNE findings review (needs the KITSUNE worker, Sprint 2 item 3).
 - Server-side paging for events beyond the latest 500.

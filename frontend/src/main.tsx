@@ -10,6 +10,7 @@ import { App, makeQueryClient } from "./App";
 import { createHttpTransport, setTransport } from "./api/client";
 import { getAccessToken, signIn } from "./auth/oidc";
 import { DemoSession, OidcSession } from "./auth/session";
+import { loadConfig } from "./config";
 
 const root = createRoot(document.getElementById("root")!);
 const queryClient = makeQueryClient();
@@ -29,9 +30,10 @@ async function start() {
     return;
   }
 
+  const cfg = await loadConfig();
   setTransport(
     createHttpTransport({
-      baseUrl: import.meta.env.VITE_API_BASE ?? "/api/v1",
+      baseUrl: cfg.apiBase,
       getAccessToken,
       onUnauthorized: () => void signIn(),
     }),

@@ -8,6 +8,8 @@
  */
 import { InMemoryWebStorage, UserManager, WebStorageStateStore, type User } from "oidc-client-ts";
 
+import { config } from "../config";
+
 export const CALLBACK_PATH = "/auth/callback";
 
 let manager: UserManager | null = null;
@@ -16,8 +18,8 @@ export function getUserManager(): UserManager {
   if (manager) return manager;
   const origin = window.location.origin;
   manager = new UserManager({
-    authority: import.meta.env.VITE_OIDC_AUTHORITY ?? "http://localhost:8080/realms/ehs",
-    client_id: import.meta.env.VITE_OIDC_CLIENT_ID ?? "ehs-portal",
+    authority: config().oidcAuthority,
+    client_id: config().oidcClientId,
     redirect_uri: `${origin}${CALLBACK_PATH}`,
     post_logout_redirect_uri: `${origin}/`,
     response_type: "code",
