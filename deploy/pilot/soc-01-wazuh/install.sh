@@ -84,4 +84,7 @@ cat <<EOF
    Register agents with: ./register-agent.sh <name> <group>
    Record in the pilot register: version ${INSTALLED}, install date $(date -u +%F), cert expiry:
 EOF
-openssl x509 -enddate -noout -in /etc/wazuh-indexer/certs/indexer.pem 2>/dev/null || true
+# The assistant names the node certificate after the node (all-in-one: wazuh-indexer.pem).
+for c in /etc/wazuh-indexer/certs/wazuh-indexer.pem /etc/wazuh-indexer/certs/indexer.pem; do
+  [[ -f "$c" ]] && { openssl x509 -enddate -noout -in "$c"; break; }
+done

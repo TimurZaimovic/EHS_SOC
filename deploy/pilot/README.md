@@ -75,7 +75,7 @@ sudo ./soc-01-wazuh/register-agent.sh <hostname> ehs-internal-<site>
 ```
 Copy the printed `client_key` to the endpoint over a trusted channel, then:
 
-- Windows (elevated PowerShell): `.\agents\Install-WazuhAgent.ps1 -Manager <SOC01_FQDN>`
+- Windows (elevated PowerShell): `powershell -ExecutionPolicy Bypass -File .\agents\Install-WazuhAgent.ps1 -Manager <SOC01_FQDN>`
 - Linux: `sudo WAZUH_MANAGER=<SOC01_FQDN> ./agents/install-linux-agent.sh`
 
 Both prompt for the key (never on the command line). Start with **one Windows and one

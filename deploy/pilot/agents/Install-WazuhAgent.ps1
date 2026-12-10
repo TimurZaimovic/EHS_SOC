@@ -7,7 +7,7 @@
   Run in an elevated PowerShell. The key is read as a SecureString and never written to disk
   by this script.
 .EXAMPLE
-  .\Install-WazuhAgent.ps1 -Manager ehs-soc-01.ehs.local
+  powershell -ExecutionPolicy Bypass -File .\Install-WazuhAgent.ps1 -Manager ehs-soc-01.ehs.local
 #>
 [CmdletBinding()]
 param(
@@ -40,7 +40,9 @@ if ($xml -notmatch "<enrollment>") {
 } else {
   $xml = [regex]::Replace($xml, "(?s)(<enrollment>.*?<enabled>)\s*\w+\s*(</enabled>)", '${1}no${2}')
 }
-Set-Content -Path $conf -Value $xml -Encoding UTF8
+# Write UTF-8 *without* a byte-order mark: Windows PowerShell 5.1's "-Encoding UTF8" adds one,
+# and the agent's XML parser does not accept it at the start of ossec.conf.
+[IO.File]::WriteAllText($conf, $xml, (New-Object Text.UTF8Encoding $false))
 
 # Import the per-agent key
 "y" | & (Join-Path $dir "manage_agents.exe") -i $key | Out-Null
