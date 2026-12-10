@@ -143,3 +143,25 @@ source-IP restricted (the script does both).
   `ehs_enroll` API user (the agent-health worker reads it). Stop one test agent's service and check
   that an "agent stopped reporting" event appears in the portal after about 10 minutes, and a
   "reporting again" event after restarting it
+
+
+## Pilot log: internal pilot, 10 December 2026
+
+| Item | Result |
+|---|---|
+| VMs | EHS-SOC-01 Ubuntu 24.04 (reinstalled: Wazuh supports its server up to 24.04); EHS-SOC-02/03 Ubuntu 26.04 |
+| Base setup | All three: UTC, NTP synced, ufw active (SSH from MGMT_CIDR), SSH key-only |
+| Wazuh | 4.14.11 all-in-one on EHS-SOC-01; indexer certificate valid until 2036-12-07 (self-signed; replace for production) |
+| Agents | ehs-soc-02 (Linux) and one Windows PC active, group ehs-internal-pilot |
+| Suricata | 8.0.8 on EHS-SOC-02, mirror on ens192 (0 kernel drops); test alert 2100498 seen in Suricata and in Wazuh; rule 2200121 disabled as noise |
+| Greenbone | Containers running on EHS-SOC-03; feed sync in progress at hand-over |
+| Firebox | Not yet (later) |
+
+Problems found and fixed in the scripts: lock-out guard in 00-base.sh; Ubuntu version rules;
+LF line endings on Windows checkouts; agent registration on a running manager (restart +
+group creation); Windows agent config written without BOM; certificate expiry path; tcpdump
+missing on 26.04; dead test-alert site; Greenbone web UI now HTTPS on 443.
+
+Open: confirm Windows failed-logon events (4625) in Wazuh; first Greenbone scan after feed sync
+and written approval of target ranges; Firebox syslog; EHS platform integration accounts
+(`ehs-integration-accounts.sh`) once the platform is deployed; OS updates review.
