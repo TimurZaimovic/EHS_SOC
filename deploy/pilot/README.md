@@ -176,5 +176,15 @@ and written approval of target ranges; Firebox syslog; EHS platform integration 
 
 EHS-SOC-01 gets no separate agent: the manager monitors its own host as agent 000.
 
-Open: first Greenbone scan after written approval of target ranges; Firebox syslog; EHS platform
-integration accounts once the platform is deployed; OS updates review.
+| Item | Result |
+|---|---|
+| CLAUDE (Windows) | Windows updates installed by the owner; VMware Tools 10.1.0 → 13.1.10 (Broadcom-signed installer), rebooted. Wazuh vulnerability findings for agent 002: 0 |
+| Greenbone scans | Already run on 10 December: "EHS pilot - SOC VMs - first scan" (10.50.30.200, .201; highest 2.6 Low) and "EHS pilot - CLAUDE" (10.50.30.80; highest 4.3 Medium). CLAUDE re-scanned on 11 December with the owner's written OK in chat (Full and fast, all IANA TCP ports): same result |
+| Scan findings | CLAUDE: TLS 1.0/1.1 enabled on RDP 3389 (4.3 Medium), TCP timestamps (2.6 Low). SOC-01 and SOC-02: weak SSH MAC algorithms on 22 (2.6 Low), TCP timestamps (2.6 Low). Open on CLAUDE: 3389 RDP, 5985 WinRM, 5357 WSD, 33000 Panda Endpoint Agent |
+| OS updates | SOC-01: nothing pending (snapd deferred by phasing). SOC-02: ubuntu-server-minimal, xxd. SOC-03: Docker 29.10.2, containerd 2.4.3, ubuntu-server-minimal, xxd (after the scan, because the Docker restart restarts the Greenbone containers). Holds kept; no reboot needed |
+| After updates | Wazuh 4.14.11 running; Suricata 8.0.8 and agents running; Greenbone web UI, gvmd and all four feeds Current (the scanner needs about 5 minutes to reload NVTs after a Docker restart) |
+| Wazuh vulnerabilities on 26.04 | SOC-02 and SOC-03: 2,385 findings each (15 Critical, 426 High), all in `linux-image-7.0.0-48-generic`, the newest 26.04 kernel. SOC-01 (24.04) shows 0. Wazuh 4.14 has no Ubuntu fix data for 26.04 yet and flags every kernel CVE. Decision (owner): keep SOC-02/03 on 26.04 for the pilot and treat this as a known limitation; reconsider 24.04 before production |
+
+Open: TLS 1.0/1.1 off for RDP on CLAUDE (needs a reboot); stronger SSH MACs on the VMs;
+`greenbone-community` systemd unit shows inactive although Docker keeps the containers running;
+Firebox syslog; EHS platform integration accounts once the platform is deployed.
