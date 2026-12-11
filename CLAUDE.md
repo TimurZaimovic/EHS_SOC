@@ -101,15 +101,25 @@ Copying updated pilot scripts to a VM: `scp -r deploy\pilot ehs@<ip>:~/` from th
   it. Write config files without a BOM.
 - Unsigned scripts on Windows: `powershell -ExecutionPolicy Bypass -File <script>`.
 - Suricata rule 2200121 ("Ethertype unknown") is noise on the VMware mirror; it's disabled.
+- On Ubuntu 26.04 (SOC-02/03) Wazuh 4.14 flags every kernel CVE (about 2,400 findings, 15
+  Critical) because it has no Ubuntu fix data for 26.04. Not fixable by updating; the owner chose to
+  keep 26.04 for the pilot. Don't chase these.
+- OS updates: unattended-upgrades is on. Run `sudo apt-get update && sudo apt-get --with-new-pkgs
+  upgrade` and check the list before answering Y. Update Docker on SOC-03 only when no Greenbone scan
+  is running: the Docker restart restarts the containers and signs users out of Greenbone.
+- Greenbone web UI from this machine: `ssh -N -L 8443:127.0.0.1:443 ehs@10.50.30.202` in the
+  background, then the app's Browser pane. The owner accepts the certificate warning and signs in.
+  Wazuh's dashboard certificate can't be accepted in the pane; query the indexer on SOC-01 with
+  the admin certificate (`/etc/wazuh-indexer/certs/admin.pem`) instead.
 - testmynids.org is dead. Test alert: `curl -s -o /dev/null "http://example.com/uid=0(root)"`
   from a mirrored host → rule 2100498.
 
 ## Open items
 
-- First Greenbone scan: suggested target SOC-01 + SOC-02, "Full and fast", after the owner
-  confirms. Feeds are current as of 10 December.
+- CLAUDE: turn off TLS 1.0/1.1 for RDP (Greenbone 4.3 Medium); needs a reboot.
+- SOC VMs: remove weak SSH MAC algorithms (Greenbone 2.6 Low).
+- SOC-03: `greenbone-community` systemd unit is inactive; Docker restarts the containers anyway.
 - WatchGuard Firebox syslog (`deploy/pilot/firebox/`), when the owner is ready.
-- Review OS updates on the VMs (`sudo apt list --upgradable`; Wazuh and Suricata are held on purpose).
 - Deploy the EHS platform, create the Wazuh integration accounts
   (`soc-01-wazuh/ehs-integration-accounts.sh`), point the ingest and agent-health workers at Wazuh.
 - Production: replace self-signed certificates; DNS names for agents.
