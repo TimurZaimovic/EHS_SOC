@@ -1,0 +1,120 @@
+# EHS Security Center – notes for Claude Code
+
+EHS Security Center (SOC, "Powered by AI KITSUNE") is a multi-tenant security monitoring
+platform for healthcare organisations, built on Wazuh, Suricata and Greenbone. This
+repository holds the platform (FastAPI backend, React portal) and the scripts for the
+internal pilot. Read `README.md`, `docs/acceptance-status.md` and the ADRs in `docs/adr/`
+before changing behaviour.
+
+You usually run on the owner's Windows PC (`C:\Claude\EHS_SOC`), which sits in the pilot
+network and can reach the pilot VMs over SSH.
+
+## Ground rules
+
+- **Never put secrets in the repo, in commit messages or in chat**: passwords, Wazuh or
+  Greenbone credentials, agent client keys, tokens. If a command prints one, don't repeat it;
+  tell the owner to put it in the password vault.
+- **Ask before anything that changes a VM** (installs, config edits, restarts, firewall,
+  agent registration). Read-only checks are fine to run.
+- **sudo:** the `ehs` account's sudo needs a password, which you don't have. Use `sudo -n`
+  so a command fails immediately instead of hanging; when it needs a password, give the owner
+  the exact command to run in their own terminal. Don't change sudoers to avoid this.
+- **Vulnerability scans** (Greenbone) only against IP ranges the owner confirms are approved in
+  writing. Never start a scan on your own.
+- **Git:** work on a branch, open a pull request, and merge only when the owner says so.
+  Commit with LF line endings for `*.sh` (enforced by `.gitattributes`); the PC uses
+  `core.autocrlf false`.
+- Healthcare data: the platform keeps security metadata only. Don't add anything that stores or
+  forwards message bodies, file contents or packet payloads.
+
+## Pilot environment (installed 10 December 2026)
+
+| VM | IP | OS | Role |
+|---|---|---|---|
+| EHS-SOC-01 | 10.50.30.200 | Ubuntu 24.04 | Wazuh 4.14.11 all-in-one. Dashboard https://10.50.30.200 |
+| EHS-SOC-02 | 10.50.30.201 | Ubuntu 26.04 | Suricata 8.0.8, mirror NIC `ens192`, Wazuh agent 001 |
+| EHS-SOC-03 | 10.50.30.202 | Ubuntu 26.04 | Greenbone CE containers |
+
+- Admin account on all VMs: `ehs`, SSH key login only; SSH allowed only from 10.50.30.0/24.
+- Pilot settings: `C:\Claude\pilot.env` on the PC (not in git), `/etc/ehs/pilot.env` on each VM
+  (root-only, read with `sudo`).
+- Wazuh agents: 001 `ehs-soc-02` (Linux), 002 `CLAUDE` (the owner's Windows PC, 10.50.30.80),
+  group `ehs-internal-pilot`.
+- Greenbone web UI is bound to localhost on SOC-03. From the PC:
+  `ssh -L 8443:127.0.0.1:443 ehs@10.50.30.202`, then https://127.0.0.1:8443.
+- Full pilot log, problems found and open items: `deploy/pilot/README.md` → "Pilot log".
+
+## Running commands on the VMs
+
+The SSH key has a passphrase. Commands you run can't type it, so the key must be loaded into
+the Windows OpenSSH agent first. The owner does this once, in an **elevated** PowerShell:
+
+```powershell
+Get-Service ssh-agent | Set-Service -StartupType Automatic
+Start-Service ssh-agent
+ssh-add $env:USERPROFILE\.ssh\id_ed25519
+```
+
+Then use **Windows' own OpenSSH** (it talks to that agent; Git Bash's `ssh` doesn't), with
+`BatchMode` so nothing ever waits for input:
+
+```bash
+# from Git Bash
+/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes ehs@10.50.30.200 'hostname; uptime'
+```
+
+```powershell
+# from PowerShell
+ssh -o BatchMode=yes ehs@10.50.30.200 'hostname; uptime'
+```
+
+Useful read-only checks:
+
+```bash
+# Wazuh agents (SOC-01)
+ssh -o BatchMode=yes ehs@10.50.30.200 'sudo -n /var/ossec/bin/agent_control -l'
+# Suricata alert summary (SOC-02)
+ssh -o BatchMode=yes ehs@10.50.30.201 "sudo -n jq -r 'select(.event_type==\"alert\") | .alert.signature' /var/log/suricata/eve.json | sort | uniq -c | sort -rn | head"
+# Greenbone containers (SOC-03)
+ssh -o BatchMode=yes ehs@10.50.30.202 'sudo -n docker compose -f /opt/greenbone-community-container/compose.yaml ps'
+```
+
+If these fail with `sudo: a password is required`, hand them to the owner.
+
+Copying updated pilot scripts to a VM: `scp -r deploy\pilot ehs@<ip>:~/` from the repo root.
+
+## Lessons from the pilot install (don't repeat these)
+
+- Wazuh lists its server components only up to Ubuntu 24.04: SOC-01 stays on 24.04. Suricata's
+  PPA and Docker support 26.04.
+- Ubuntu 26.04 server lacks `ufw` and `tcpdump` by default; the scripts install them.
+- `register-agent.sh` restarts `wazuh-manager` after adding an agent. Without that the agent stays
+  "Unknown" and group assignment fails with "Error 2003".
+- Windows PowerShell 5.1's `Set-Content -Encoding UTF8` writes a BOM; Wazuh's XML parser rejects
+  it. Write config files without a BOM.
+- Unsigned scripts on Windows: `powershell -ExecutionPolicy Bypass -File <script>`.
+- Suricata rule 2200121 ("Ethertype unknown") is noise on the VMware mirror; it's disabled.
+- testmynids.org is dead. Test alert: `curl -s -o /dev/null "http://example.com/uid=0(root)"`
+  from a mirrored host → rule 2100498.
+
+## Open items
+
+- Confirm Windows failed-logon events (Event ID 4625) for agent `CLAUDE` in Wazuh.
+- First Greenbone scan: suggested target SOC-01 + SOC-02, "Full and fast", after the owner
+  confirms. Feeds are current as of 10 December.
+- WatchGuard Firebox syslog (`deploy/pilot/firebox/`), when the owner is ready.
+- Review OS updates on the VMs (`sudo apt list --upgradable`; Wazuh and Suricata are held on purpose).
+- Deploy the EHS platform, create the Wazuh integration accounts
+  (`soc-01-wazuh/ehs-integration-accounts.sh`), point the ingest and agent-health workers at Wazuh.
+- Production: replace self-signed certificates; DNS names for agents.
+- Platform backlog: alerts when the Wazuh manager/indexer itself is down; notifications for
+  support-access requests; enrollment and site admin pages; criteria 8, 11, 12, 13.
+
+## Development
+
+- Frontend (`frontend/`): `npm install`, then `npm run demo` (sample data, no backend),
+  `npm test`, `npm run typecheck`, `npm run build`. Works on this PC.
+- Backend (`backend/`): tests need PostgreSQL 16 (`EHS_TEST_DB_ADMIN_URL`); not installed on this
+  PC, so rely on CI for them or run them where PostgreSQL is available.
+- CI (`.github/workflows/ci.yml`): backend, frontend, portal-image, scripts. All four must pass
+  before a merge.
