@@ -152,7 +152,7 @@ source-IP restricted (the script does both).
 | VMs | EHS-SOC-01 Ubuntu 24.04 (reinstalled: Wazuh supports its server up to 24.04); EHS-SOC-02/03 Ubuntu 26.04 |
 | Base setup | All three: UTC, NTP synced, ufw active (SSH from MGMT_CIDR), SSH key-only |
 | Wazuh | 4.14.11 all-in-one on EHS-SOC-01; indexer certificate valid until 2036-12-07 (self-signed; replace for production) |
-| Agents | ehs-soc-02 (Linux) and one Windows PC active, group ehs-internal-pilot |
+| Agents | ehs-soc-02 (Linux) and CLAUDE (Windows Server 2022, 10.50.30.80) active, group ehs-internal-pilot |
 | Suricata | 8.0.8 on EHS-SOC-02, mirror on ens192 (0 kernel drops); test alert 2100498 seen in Suricata and in Wazuh; rule 2200121 disabled as noise |
 | Greenbone | Containers running on EHS-SOC-03; feed sync in progress at hand-over |
 | Firebox | Not yet (later) |
@@ -165,3 +165,16 @@ missing on 26.04; dead test-alert site; Greenbone web UI now HTTPS on 443.
 Open: confirm Windows failed-logon events (4625) in Wazuh; first Greenbone scan after feed sync
 and written approval of target ranges; Firebox syslog; EHS platform integration accounts
 (`ehs-integration-accounts.sh`) once the platform is deployed; OS updates review.
+
+### 11 December 2026
+
+| Item | Result |
+|---|---|
+| Windows failed logons | Confirmed. Four Event ID 4625 events on CLAUDE (network logon, source 10.50.10.7, an admin laptop) arrived in Wazuh as rule 60122 (level 5) about one second after they were logged. Rule 60204 (multiple failures) did not fire: four attempts are below its default threshold |
+| Agent ehs-soc-03 | Registered on EHS-SOC-01 with `register-agent.sh ehs-soc-03 ehs-internal-pilot` (ID 003), agent 4.14.11 installed with `install-linux-agent.sh` (held). Active |
+| Agent overview | 000 ehs-soc-01 (manager, monitors itself), 001 ehs-soc-02, 002 CLAUDE, 003 ehs-soc-03; all Active. Group ehs-internal-pilot: 001, 002, 003 |
+
+EHS-SOC-01 gets no separate agent: the manager monitors its own host as agent 000.
+
+Open: first Greenbone scan after written approval of target ranges; Firebox syslog; EHS platform
+integration accounts once the platform is deployed; OS updates review.

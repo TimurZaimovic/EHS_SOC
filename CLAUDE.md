@@ -6,8 +6,9 @@ repository holds the platform (FastAPI backend, React portal) and the scripts fo
 internal pilot. Read `README.md`, `docs/acceptance-status.md` and the ADRs in `docs/adr/`
 before changing behaviour.
 
-You usually run on the owner's Windows PC (`C:\Claude\EHS_SOC`), which sits in the pilot
-network and can reach the pilot VMs over SSH.
+You usually run on `CLAUDE` (10.50.30.80), a Windows Server 2022 machine in the pilot network
+where the owner runs Claude Code (`C:\Claude\EHS_SOC`). It can reach the pilot VMs over SSH.
+The owner's own laptop is `BERG-WS78` (10.50.10.7); logons from it to `CLAUDE` are the owner's.
 
 ## Ground rules
 
@@ -38,8 +39,11 @@ network and can reach the pilot VMs over SSH.
 - Admin account on all VMs: `ehs`, SSH key login only; SSH allowed only from 10.50.30.0/24.
 - Pilot settings: `C:\Claude\pilot.env` on the PC (not in git), `/etc/ehs/pilot.env` on each VM
   (root-only, read with `sudo`).
-- Wazuh agents: 001 `ehs-soc-02` (Linux), 002 `CLAUDE` (the owner's Windows PC, 10.50.30.80),
-  group `ehs-internal-pilot`.
+- Wazuh agents: 000 `ehs-soc-01` (the manager itself; it gets no separate agent),
+  001 `ehs-soc-02` (Linux), 002 `CLAUDE` (Windows Server 2022, 10.50.30.80), 003 `ehs-soc-03`
+  (Linux, added 11 December). 001–003 are in group `ehs-internal-pilot`.
+- The pilot scripts are copied to `~/pilot/` on each VM (a copy of `deploy/pilot`; compare
+  hashes with the repo before running them).
 - Greenbone web UI is bound to localhost on SOC-03. From the PC:
   `ssh -L 8443:127.0.0.1:443 ehs@10.50.30.202`, then https://127.0.0.1:8443.
 - Full pilot log, problems found and open items: `deploy/pilot/README.md` → "Pilot log".
@@ -79,7 +83,10 @@ ssh -o BatchMode=yes ehs@10.50.30.201 "sudo -n jq -r 'select(.event_type==\"aler
 ssh -o BatchMode=yes ehs@10.50.30.202 'sudo -n docker compose -f /opt/greenbone-community-container/compose.yaml ps'
 ```
 
-If these fail with `sudo: a password is required`, hand them to the owner.
+If these fail with `sudo: a password is required`, hand them to the owner. In the Claude desktop
+app, start the command in a Terminal panel tab (`ssh -t ehs@<ip> 'sudo ...'`) so the owner types
+the password there, then read the tab's output. Don't read a tab that shows a secret, such as the
+`client_key=` printed by `register-agent.sh`.
 
 Copying updated pilot scripts to a VM: `scp -r deploy\pilot ehs@<ip>:~/` from the repo root.
 
@@ -99,7 +106,6 @@ Copying updated pilot scripts to a VM: `scp -r deploy\pilot ehs@<ip>:~/` from th
 
 ## Open items
 
-- Confirm Windows failed-logon events (Event ID 4625) for agent `CLAUDE` in Wazuh.
 - First Greenbone scan: suggested target SOC-01 + SOC-02, "Full and fast", after the owner
   confirms. Feeds are current as of 10 December.
 - WatchGuard Firebox syslog (`deploy/pilot/firebox/`), when the owner is ready.
