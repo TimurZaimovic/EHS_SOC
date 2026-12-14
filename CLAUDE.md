@@ -123,8 +123,6 @@ Parked 12 December 2026 (owner's decision):
   it, then traffic stopped reaching SOC-01 at all. The NAT has been removed on the Firebox; the
   ufw rule for 217.75.201.59 on SOC-01 is still there and should go. Recommended design: DNS
   name, dedicated public IP, 1514/TCP (not 80), packet-filter policy, source allow-list per customer.
-- **WatchGuard Firebox** (in 192.168.189.0/24): syslog to SOC-01, now possible over the VPN
-  (`deploy/pilot/firebox/`, needs the Firebox IP).
 - **Rule 92657 noise**: ~40 Administrator NTLM logons per day from MONSRV on both cloud servers,
   plus ANONYMOUS LOGON. Confirm MONSRV, then tune.
 
@@ -137,7 +135,13 @@ Cloud-production (added 12 December): SectraSBKMON (004, 192.168.189.142) and SE
 - CLAUDE: turn off TLS 1.0/1.1 for RDP (Greenbone 4.3 Medium); needs a reboot.
 - SOC VMs: remove weak SSH MAC algorithms (Greenbone 2.6 Low).
 - SOC-03: `greenbone-community` systemd unit is inactive; Docker restarts the containers anyway.
-- WatchGuard Firebox syslog (`deploy/pilot/firebox/`), when the owner is ready.
+- WatchGuard Firebox syslog is live (14 Dec):
+  - Path: BERGFireB1 (192.168.189.1) → 10.50.10.234:514/UDP over the VPN. ufw allows it on ens192
+    from that IP only. About 4,400 messages per minute.
+  - Rules: EHS decoders and rules 100600–100625 in `deploy/pilot/soc-01-wazuh/firebox/`. Allowed
+    traffic is not alerted.
+  - To do: tune the IPS/AV/APT message patterns when real events arrive. They were written from
+    the Fireware docs and tested with sample lines only.
 - EHS platform on SOC-04 is live (14 Dec): tenant "EHS Group", sites pilot + cloud-production, all 7
   agents imported, alerts flow (ingest + agent-health workers, verified TLS to SOC-01). Alerts
   quarantined before the import were not replayed. KITSUNE still on the mock provider.

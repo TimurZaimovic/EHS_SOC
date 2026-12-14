@@ -1,0 +1,132 @@
+<!--
+  EHS: WatchGuard Firebox rules (decoders: ehs_watchguard_decoders.xml). IDs 100600-100629.
+  The Firebox sends thousands of messages a minute, nearly all allowed traffic. Those stay below
+  the alert threshold: no alert is stored, so URL paths and query strings in proxy lines never reach the
+  alert index or the EHS platform. Alerts are raised only for security-relevant events.
+  Pilot, 14 December 2026: message texts matched below follow Fireware's log catalogue and the
+  pilot Firebox's samples; refine them as real IPS/AV/APT events arrive.
+-->
+<group name="ehs,watchguard,firewall,">
+
+  <rule id="100600" level="0">
+    <decoded_as>ehs-watchguard</decoded_as>
+    <description>WatchGuard Firebox message</description>
+  </rule>
+
+  <!-- Threat services -->
+  <rule id="100610" level="12">
+    <if_sid>100600</if_sid>
+    <field name="wg_msg" type="pcre2">(?i)^IPS (match|detected|drop|block)</field>
+    <description>WatchGuard IPS: intrusion signature matched</description>
+    <mitre><id>T1190</id></mitre>
+    <group>ids,</group>
+  </rule>
+
+  <rule id="100611" level="12">
+    <if_sid>100600</if_sid>
+    <field name="wg_msg" type="pcre2">(?i)virus (found|detected)|Gateway ?AV.*(detected|drop|strip)</field>
+    <description>WatchGuard Gateway AV: malware detected</description>
+    <mitre><id>T1204</id></mitre>
+    <group>virus,</group>
+  </rule>
+
+  <rule id="100612" level="12">
+    <if_sid>100600</if_sid>
+    <field name="wg_msg" type="pcre2">(?i)APT (threat|detected|blocked)</field>
+    <description>WatchGuard APT Blocker: threat detected</description>
+    <mitre><id>T1204</id></mitre>
+    <group>virus,</group>
+  </rule>
+
+  <rule id="100613" level="10">
+    <if_sid>100600</if_sid>
+    <field name="wg_msg" type="pcre2">(?i)botnet</field>
+    <description>WatchGuard Botnet Detection: connection to or from a known botnet address</description>
+    <mitre><id>T1071</id></mitre>
+  </rule>
+
+  <rule id="100614" level="6">
+    <if_sid>100600</if_sid>
+    <field name="wg_msg" type="pcre2">(?i)^(?!.*geolocation).*(blocked site|auto-?blocked)</field>
+    <description>WatchGuard: blocked site or automatically blocked source</description>
+  </rule>
+
+  <!-- Firebox administration -->
+  <rule id="100620" level="3">
+    <if_sid>100600</if_sid>
+    <field name="wg_process" type="pcre2">^(admd|wgagent|sessiond)$</field>
+    <match type="pcre2">(?i)logged in|login succeeded</match>
+    <description>WatchGuard: administrator signed in to the Firebox</description>
+    <group>authentication_success,</group>
+  </rule>
+
+  <rule id="100621" level="8">
+    <if_sid>100600</if_sid>
+    <field name="wg_process" type="pcre2">^(admd|wgagent|sessiond)$</field>
+    <match type="pcre2">(?i)rejected|password is incorrect|login failed|authentication failed</match>
+    <description>WatchGuard: failed Firebox administrator sign-in</description>
+    <mitre><id>T1110</id></mitre>
+    <group>authentication_failed,</group>
+  </rule>
+
+  <rule id="100622" level="12" frequency="5" timeframe="120">
+    <if_matched_sid>100621</if_matched_sid>
+    <same_srcip />
+    <description>WatchGuard: 5+ failed Firebox administrator sign-ins in 2 minutes</description>
+    <mitre><id>T1110</id></mitre>
+    <group>authentication_failures,</group>
+  </rule>
+
+  <!-- VPN -->
+  <rule id="100625" level="6">
+    <if_sid>100600</if_sid>
+    <field name="wg_process" type="pcre2">^(iked|ikestatsd|bovpn.*)$</field>
+    <match type="pcre2">(?i)tunnel.*(down|removed|failed)|(peer|gateway).*(down|unreachable)</match>
+    <description>WatchGuard: VPN tunnel or gateway down</description>
+  </rule>
+
+  <!-- Allow/deny come after the threat rules and use level 1, not 0: Wazuh checks level-0
+       children before all others, which would hide e.g. an IPS hit on denied inbound
+       traffic. Level 1 is still below the alert threshold (3): nothing is stored. -->
+  <!-- Allowed traffic and proxy requests: no alert (volume, and URLs may contain identifiers). -->
+  <rule id="100601" level="1">
+    <if_sid>100600</if_sid>
+    <action>Allow</action>
+    <description>WatchGuard: allowed traffic (not alerted)</description>
+  </rule>
+
+  <!-- Denied from the internet: background noise on its own; counted for scan detection.
+       src_intf "Firebox" = proxy and Firebox-terminated sessions, which come from outside too;
+       geolocation blocks (3000-0173) also land here. -->
+  <rule id="100602" level="1">
+    <if_sid>100600</if_sid>
+    <action>Deny</action>
+    <field name="wg_src_intf" type="pcre2">^(External|Firebox$)</field>
+    <description>WatchGuard: inbound connection denied (not alerted on its own)</description>
+  </rule>
+
+  <rule id="100603" level="5">
+    <if_sid>100600</if_sid>
+    <action>Deny</action>
+    <field name="wg_src_intf" type="pcre2" negate="yes">^(External|Firebox$)</field>
+    <description>WatchGuard: connection from an internal network denied</description>
+    <group>firewall_drop,</group>
+  </rule>
+
+  <rule id="100604" level="10" frequency="20" timeframe="60">
+    <if_matched_sid>100602</if_matched_sid>
+    <same_srcip />
+    <description>WatchGuard: possible scan - 20+ denied connections from one source in 60 s</description>
+    <mitre><id>T1046</id></mitre>
+    <group>recon,</group>
+  </rule>
+
+  <rule id="100605" level="10" frequency="20" timeframe="60">
+    <if_matched_sid>100603</if_matched_sid>
+    <same_srcip />
+    <description>WatchGuard: internal host with 20+ denied connections in 60 s</description>
+    <mitre><id>T1046</id></mitre>
+    <group>recon,</group>
+  </rule>
+
+</group>

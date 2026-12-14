@@ -105,10 +105,35 @@ Scan only approved ranges, small and low-impact first.
 
 ```bash
 sudo ./firebox/wazuh-syslog-receiver.sh     # on EHS-SOC-01, maintenance window
+# Firebox behind the site-to-site VPN: listen on SOC-01's VPN address, ufw rule on that NIC only
+sudo ./firebox/wazuh-syslog-receiver.sh 10.50.10.234 ens192
 ```
 Then configure the Firebox as the script prints (Syslog format, timestamp + serial,
 Alarm/Traffic/Event). Firebox syslog is **unencrypted**: trusted LAN or VPN only,
 source-IP restricted (the script does both).
+
+Wazuh has no WatchGuard decoders of its own. Install EHS's decoders and rules (IDs 100600–100629);
+the script tests every line in `samples.txt` with `wazuh-logtest` and rolls back on a mismatch:
+
+```bash
+sudo ./soc-01-wazuh/firebox/deploy-watchguard.sh
+```
+
+Allowed traffic and proxy requests stay below the alert level, so no alert is stored and URL
+paths and query strings never reach the index or the platform. Alerts are raised for:
+
+- IPS, Gateway AV, APT Blocker and botnet detections
+- blocked sites
+- internal hosts that are denied
+- scans: 20 denies from one source in 60 s
+- failed Firebox admin sign-ins and brute force
+- VPN tunnel down
+
+Two details:
+
+- Proxy-terminated sessions log `src_intf="Firebox"`, so they count as inbound.
+- Wazuh checks level-0 child rules first, so the allow/deny catch-alls use level 1 and come after
+  the threat rules.
 
 ## 6a. EHS-SOC-04 – EHS platform (portal, API, Keycloak, workers)
 
@@ -217,7 +242,7 @@ sudo $A grant <your e-mail> "EHS Group" tenant_admin
 | Agents | ehs-soc-02 (Linux) and CLAUDE (Windows Server 2022, 10.50.30.80) active, group ehs-internal-pilot |
 | Suricata | 8.0.8 on EHS-SOC-02, mirror on ens192 (0 kernel drops); test alert 2100498 seen in Suricata and in Wazuh; rule 2200121 disabled as noise |
 | Greenbone | Containers running on EHS-SOC-03; feed sync in progress at hand-over |
-| Firebox | Not yet (later) |
+| Firebox | 14 Dec: BERGFireB1 (192.168.189.1) → 10.50.10.234:514 over the VPN, ~4,400 messages/min; EHS decoders/rules 100600–100625 |
 
 Problems found and fixed in the scripts: lock-out guard in 00-base.sh; Ubuntu version rules;
 LF line endings on Windows checkouts; agent registration on a running manager (restart +
