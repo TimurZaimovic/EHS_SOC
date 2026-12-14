@@ -1,0 +1,20 @@
+# TLS in front of the portal (443) and Keycloak (8443) on EHS-SOC-04.
+# Caddy runs with host networking (so ufw applies); portal and Keycloak listen on 127.0.0.1.
+# Pilot: certificates from Caddy's own internal CA. Install its root certificate
+# (/data/caddy/pki/authorities/local/root.crt in the caddy-data volume) on the admin PCs,
+# or accept the browser warning. Production uses certificates from a real CA and DNS names.
+{
+	default_sni {$EHS_PUBLIC_HOST}
+	auto_https disable_redirects
+	skip_install_trust
+}
+
+https://{$EHS_PUBLIC_HOST} {
+	tls internal
+	reverse_proxy 127.0.0.1:18080
+}
+
+https://{$EHS_PUBLIC_HOST}:8443 {
+	tls internal
+	reverse_proxy 127.0.0.1:18081
+}

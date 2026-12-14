@@ -1,0 +1,35 @@
+<!-- EHS: mass file change on one agent, a typical ransomware pattern
+     (encrypting files in place, or renaming them to a new extension).
+     A rename shows up in FIM as "deleted" (553) plus "added" (554).
+     Deployed to /var/ossec/etc/rules/ehs_fim_rules.xml by deploy-fim.sh.
+     same_location keeps the count per agent (the location includes the agent name). -->
+<group name="ehs,syscheck,ransomware,">
+
+  <rule id="100510" level="12" frequency="50" timeframe="60">
+    <if_matched_sid>553</if_matched_sid>
+    <same_location />
+    <description>EHS: possible ransomware - 50+ files deleted or renamed within 60 s</description>
+    <mitre>
+      <id>T1486</id>
+    </mitre>
+  </rule>
+
+  <rule id="100511" level="12" frequency="50" timeframe="60">
+    <if_matched_sid>554</if_matched_sid>
+    <same_location />
+    <description>EHS: possible ransomware - 50+ files added or renamed within 60 s</description>
+    <mitre>
+      <id>T1486</id>
+    </mitre>
+  </rule>
+
+  <rule id="100512" level="12" frequency="50" timeframe="60">
+    <if_matched_sid>550</if_matched_sid>
+    <same_location />
+    <description>EHS: possible ransomware - 50+ files modified within 60 s</description>
+    <mitre>
+      <id>T1486</id>
+    </mitre>
+  </rule>
+
+</group>

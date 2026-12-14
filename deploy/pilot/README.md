@@ -110,6 +110,65 @@ Then configure the Firebox as the script prints (Syslog format, timestamp + seri
 Alarm/Traffic/Event). Firebox syslog is **unencrypted**: trusted LAN or VPN only,
 source-IP restricted (the script does both).
 
+## 6a. EHS-SOC-04 – EHS platform (portal, API, Keycloak, workers)
+
+Ubuntu 24.04, 4 vCPU, 8 GB RAM, 80 GB disk, on the management network. Set `SOC04_IP` and
+`PORTAL_CIDRS` in `/etc/ehs/pilot.env`. The platform needs the whole repository (backend and
+frontend are built on the VM), not only `deploy/pilot`:
+
+```powershell
+# on the admin PC, from the repo root
+git archive --format=tar.gz -o ehs-src.tar.gz HEAD
+scp ehs-src.tar.gz ehs@<SOC04>:~/
+```
+```bash
+# on EHS-SOC-04
+sudo ./common/00-base.sh ehs-soc-04
+sudo install -d /opt/ehs/src && sudo tar -xzf ~/ehs-src.tar.gz -C /opt/ehs/src
+sudo /opt/ehs/src/deploy/pilot/soc-04-platform/install.sh
+```
+Secrets are generated into `/etc/ehs/platform.env` (root, 600) and never printed: put them in
+the vault. Only Caddy publishes ports: portal `https://<SOC04>`, Keycloak `https://<SOC04>:8443`,
+both from `PORTAL_CIDRS` only, with certificates from Caddy's internal CA (accept the warning or
+install its root certificate on the admin PCs).
+
+**Keycloak.** Sign in to `https://<SOC04>:8443/admin` as `bootstrap-admin`, create a permanent
+admin in the `master` realm and delete `bootstrap-admin`. In realm `ehs`, create each user with
+an e-mail address; OTP setup is required at first sign-in. Each user signs in to the portal once
+so the platform records their identity.
+
+**Tenant, roles, agents** (on SOC-04):
+```bash
+cd /opt/ehs/src/deploy/pilot/soc-04-platform
+A="docker compose --env-file /etc/ehs/platform.env -f compose.yaml exec api python -m app.admin"
+sudo $A create-tenant "EHS Group" --hosting-mode ehs_hosted --service-mode managed_soc
+sudo $A create-site "EHS Group" pilot
+sudo $A create-site "EHS Group" cloud-production
+sudo $A platform-admin <your e-mail>
+sudo $A grant <your e-mail> "EHS Group" tenant_admin
+```
+
+**Wazuh connection.**
+1. On SOC-01: `sudo ./soc-01-wazuh/reissue-certs-with-ip.sh <SOC01>`. The installer's indexer
+   certificate names `127.0.0.1` only and the API's is self-signed; this reissues both from the
+   Wazuh root CA (same keys, same subject) with the IP added, lets the indexer's HTTP port also
+   listen on that IP (transport stays on localhost) and restarts Wazuh; it rolls back on failure.
+2. On SOC-01: `sudo ./soc-01-wazuh/ehs-integration-accounts.sh --out ~ehs/.ehs-wazuh-int.env`
+   (asks for an API admin, `wazuh` or `wazuh-wui`: type the user name first, then its password)
+   and allow SOC-04 only: `ufw allow from <SOC04> to any port 55000,9200 proto tcp`.
+3. Copy the credentials file and `/etc/wazuh-indexer/certs/root-ca.pem` (public) from SOC-01 to
+   SOC-04 without displaying them, e.g. from the admin PC: `scp -3 ehs@<SOC01>:.ehs-wazuh-int.env
+   ehs@<SOC04>:`; then delete the file on SOC-01. On SOC-04: install the CA as
+   `/etc/ehs/wazuh-ca.pem` and run `sudo ./set-wazuh-credentials.sh --from-file
+   ~ehs/.ehs-wazuh-int.env` (checks both logins over verified TLS, shreds the file, starts the
+   workers). Store the passwords in the vault from `/etc/ehs/platform.env`.
+4. Import the agents registered with `register-agent.sh`, dry run first:
+   ```bash
+   sudo $A import-wazuh-agents "EHS Group" --map ehs-internal-pilot=pilot \
+     --map cloud-production=cloud-production --manager-site pilot --dry-run
+   ```
+   Alerts from agents the platform doesn't know go to quarantine, never to a tenant.
+
 ## 7. Validation checklist (Installation Guide §13)
 
 - [ ] All VMs: time in sync (`chronyc tracking`), static IP/DNS documented
@@ -132,6 +191,7 @@ source-IP restricted (the script does both).
 | Suricata | `systemctl disable --now suricata; apt-mark unhold suricata; apt-get purge suricata` |
 | Greenbone | `systemctl disable --now greenbone-community; docker compose -f /opt/greenbone-community-container/compose.yaml down -v` |
 | Firebox | Disable the syslog server entry in Fireware; remove the `EHS-FIREBOX-SYSLOG` block |
+| EHS platform | `systemctl disable --now ehs-platform`; `docker compose --env-file /etc/ehs/platform.env -f compose.yaml down -v` (deletes the database); on SOC-01 remove the ufw rules for SOC-04 |
 
 ## Items to validate in the lab (not yet proven)
 

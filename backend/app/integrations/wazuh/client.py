@@ -4,6 +4,7 @@ VALIDATE IN LAB against Wazuh 4.14.11 before the pilot:
   * POST /security/user/authenticate      (basic auth -> JWT)
   * POST /agents  {"name", "ip"}          -> data.id, data.key
   * GET  /agents?select=id,status,lastKeepAlive,version&limit=&offset=   (agent health)
+  * GET  /agents?select=id,name,group,os.name,os.version,version          (agent import)
   * POST /groups  {"group_id"}            (create if missing)
   * PUT  /agents/{id}/group/{group_id}
   * DELETE /agents?agents_list=<id>&status=all&older_than=0s
@@ -28,6 +29,16 @@ class RegisteredAgent:
 class AgentKeepalive:
     engine_agent_id: str
     last_keepalive: datetime | None
+    version: str | None
+
+
+@dataclass(frozen=True)
+class WazuhAgentInfo:
+    engine_agent_id: str
+    name: str
+    groups: list[str]
+    os_name: str | None
+    os_version: str | None
     version: str | None
 
 
@@ -119,28 +130,50 @@ class WazuhApiClient:
         self._call("DELETE", "/agents",
                    params={"agents_list": engine_agent_id, "status": "all", "older_than": "0s"})
 
-    def list_agent_keepalives(self, page_size: int = 500) -> list[AgentKeepalive]:
-        """Every agent's last keep-alive (manager 000 excluded). Raises WazuhError on any failure,
-        so a partial list is never mistaken for agents having gone quiet."""
-        out: list[AgentKeepalive] = []
+    def _agent_pages(self, select: str, page_size: int):
         offset = 0
         try:
             while True:
                 data = self._call("GET", "/agents", params={
-                    "select": "id,status,lastKeepAlive,version", "limit": page_size, "offset": offset})["data"]
+                    "select": select, "limit": page_size, "offset": offset})["data"]
                 items = data.get("affected_items") or []
-                for it in items:
-                    if str(it.get("id")) == "000":
-                        continue
-                    out.append(AgentKeepalive(str(it["id"]), parse_keepalive(it.get("lastKeepAlive")),
-                                              it.get("version")))
+                yield from items
                 offset += len(items)
                 if not items or offset >= int(data.get("total_affected_items", 0)):
-                    return out
+                    return
         except httpx.HTTPError as exc:
             raise WazuhError(f"Wazuh API unreachable: {exc.__class__.__name__}") from exc
         except (KeyError, TypeError, ValueError) as exc:
             raise WazuhError("Unexpected Wazuh API response for /agents") from exc
+
+    def list_agent_keepalives(self, page_size: int = 500) -> list[AgentKeepalive]:
+        """Every agent's last keep-alive. Raises WazuhError on any failure, so a partial list
+        is never mistaken for agents having gone quiet. The manager's own agent (000) reports
+        a placeholder instead of a keep-alive; it is alive exactly when its API answers, so it
+        is reported as seen now."""
+        out: list[AgentKeepalive] = []
+        now = datetime.now(UTC)
+        try:
+            for it in self._agent_pages("id,status,lastKeepAlive,version", page_size):
+                agent_id = str(it["id"])
+                seen = now if agent_id == "000" else parse_keepalive(it.get("lastKeepAlive"))
+                out.append(AgentKeepalive(agent_id, seen, it.get("version")))
+        except (KeyError, TypeError) as exc:
+            raise WazuhError("Unexpected Wazuh API response for /agents") from exc
+        return out
+
+    def list_agents(self, page_size: int = 500) -> list[WazuhAgentInfo]:
+        """Every agent registered on the manager, with its groups and OS (for importing agents
+        that were registered outside the platform)."""
+        out: list[WazuhAgentInfo] = []
+        try:
+            for it in self._agent_pages("id,name,group,os.name,os.version,version", page_size):
+                os_ = it.get("os") or {}
+                out.append(WazuhAgentInfo(str(it["id"]), str(it["name"]), list(it.get("group") or []),
+                                          os_.get("name"), os_.get("version"), it.get("version")))
+        except (KeyError, TypeError) as exc:
+            raise WazuhError("Unexpected Wazuh API response for /agents") from exc
+        return out
 
 
 class WazuhIndexerClient:
