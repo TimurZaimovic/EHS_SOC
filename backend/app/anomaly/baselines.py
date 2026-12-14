@@ -96,8 +96,16 @@ def evaluate_volume(category: str, count: int, history: list[int]) -> VolumeAnom
     return VolumeAnomaly(category, count, peak, "high" if high else "medium")
 
 
-def _is_private(ip: str) -> bool:
-    return ipaddress.ip_address(ip).is_private
+# Internal = addresses that can only come from inside an organisation's networks. Python's
+# is_private also covers documentation ranges, which are not internal.
+_INTERNAL_NETS = [ipaddress.ip_network(n) for n in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
+    "::1/128", "fc00::/7", "fe80::/10")]
+
+
+def is_internal(ip: str) -> bool:
+    addr = ipaddress.ip_address(ip)
+    return any(addr.version == n.version and addr in n for n in _INTERNAL_NETS)
 
 
 def _insert_event(session: Session, tenant_id: str, ev: dict, stats: AnomalyStats, kind: str) -> None:
@@ -179,7 +187,7 @@ def _tenant_cycle(session: Session, tenant_id: str, now: datetime, stats: Anomal
         a = by_asset.get(r.asset_id)
         if a is None or now - a.first_seen < NEW_SOURCE_WARMUP:
             continue
-        external = not _is_private(r.ip)
+        external = not is_internal(r.ip)
         title = (f"Logon activity from a source not seen in the last 30 days "
                  f"({'external' if external else 'internal'} address, {r.n} events in the last hour)")
         _insert_event(session, tenant_id, _event(

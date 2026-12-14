@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import text
 
-from app.anomaly.baselines import evaluate_volume, hourly_series, percentile95, run_once
+from app.anomaly.baselines import evaluate_volume, hourly_series, is_internal, percentile95, run_once
 from app.db import make_session
 
 NOW = datetime.now(UTC).replace(minute=30, second=0, microsecond=0)
@@ -97,3 +97,11 @@ def test_baselines_raise_anomalies_once_and_per_tenant(world, owner_engine):
     ]
     assert "30 in the last hour" in rows[1].title and "usually up to 2" in rows[1].title
     assert queued == 2
+
+
+@pytest.mark.parametrize("ip,internal", [
+    ("10.50.10.7", True), ("192.168.189.142", True), ("172.20.1.1", True), ("100.64.0.1", True),
+    ("203.0.113.50", False), ("94.102.234.146", False), ("fd00::1", True), ("2001:db8::1", False),
+])
+def test_is_internal(ip, internal):
+    assert is_internal(ip) is internal
