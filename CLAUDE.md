@@ -145,6 +145,13 @@ Cloud-production (added 12 December): SectraSBKMON (004, 192.168.189.142) and SE
 - EHS platform on SOC-04 is live (14 Dec): tenant "EHS Group", sites pilot + cloud-production, all 7
   agents imported, alerts flow (ingest + agent-health workers, verified TLS to SOC-01). Alerts
   quarantined before the import were not replayed. KITSUNE still on the mock provider.
+- Syslog devices are registered with `app.admin add-syslog-source`; the Firebox is one, in
+  cloud-production. 35 Firebox events from before that stay in site pilot.
+- Anomaly worker (`backend/app/anomaly/`, KITSUNE step 3): deterministic per-asset baselines
+  (volume per category, new logon source) → platform events queued for KITSUNE.
+  - Volume checks start 48 hours after an asset was imported, new-source checks after 7 days.
+    For the pilot assets (imported 14 Dec) that is 16 Dec and 21 Dec.
+  - There is no traffic volume baseline: allowed Firebox traffic isn't stored, only alerts.
 - FIM ransomware test passed (14 Dec): renaming 700 files in `E:\Test Timur ya SOC` on SECTRACLOUDMON
   fired rule 100511 (level 12, T1486) within a second, with user and process (whodata); events reach
   the portal (high). Tune later: one 100511 per incident instead of one per 50 files.

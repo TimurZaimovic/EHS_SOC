@@ -202,6 +202,19 @@ sudo $A grant <your e-mail> "EHS Group" tenant_admin
    Wazuh files their alerts under the manager's agent 000. With this step they go to the device's
    own site and asset instead. A sender that isn't registered falls back to agent 000's site.
 
+**Anomaly worker** (`worker-anomaly`, every 5 minutes). It compares each asset's events with
+the asset's own baseline and writes the result as platform events, which KITSUNE then triages.
+The statistics are deterministic; no model is involved. Two checks:
+
+- **Volume.** Events of one category in the last hour are compared with the asset's hourly
+  counts over the past 7 days. An anomaly is raised when the count is above the category's floor
+  (authentication 20, integrity 50, network 20, process 10) and more than 3× the usual peak (the
+  95th percentile).
+- **New logon source.** A logon from a source IP the asset hasn't seen in 30 days.
+
+An asset is checked only after 48 hours (volume) or 7 days (new source) of monitoring, counted
+from when it was imported.
+
 ## 7. Validation checklist (Installation Guide §13)
 
 - [ ] All VMs: time in sync (`chronyc tracking`), static IP/DNS documented

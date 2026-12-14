@@ -3,12 +3,14 @@
     python -m app.workers ingest-wazuh     # poll the Wazuh indexer and ingest alerts
     python -m app.workers agent-health     # agent keep-alives -> status + offline events
     python -m app.workers kitsune          # analyse queued events inside KITSUNE windows
+    python -m app.workers anomaly          # per-asset baselines -> anomaly events (every 5 min)
 """
 import logging
 import sys
 import time
 from datetime import timedelta
 
+from app.anomaly.baselines import run_once as anomaly_once
 from app.config import get_settings
 from app.db import make_session
 from app.health.agents import run_once as agent_health_once
@@ -80,7 +82,23 @@ def kitsune(interval_seconds: int = 30) -> None:
         time.sleep(interval_seconds)
 
 
-COMMANDS = {"ingest-wazuh": ingest_wazuh, "agent-health": agent_health, "kitsune": kitsune}
+def anomaly(interval_seconds: int = 300) -> None:
+    while True:
+        session = make_session()
+        try:
+            stats = anomaly_once(session)
+            session.commit()
+            log.info("anomaly tenants=%s assets=%s found=%s", stats.tenants, stats.assets, stats.found)
+        except Exception:
+            session.rollback()
+            log.exception("anomaly cycle failed")
+        finally:
+            session.close()
+        time.sleep(interval_seconds)
+
+
+COMMANDS = {"ingest-wazuh": ingest_wazuh, "agent-health": agent_health, "kitsune": kitsune,
+            "anomaly": anomaly}
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
