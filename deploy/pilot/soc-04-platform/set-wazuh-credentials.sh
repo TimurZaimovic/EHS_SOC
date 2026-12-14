@@ -32,6 +32,8 @@ else
 fi
 [[ -n $API_PW && -n $IDX_PW ]] || { echo "empty password"; exit 1; }
 
+# /etc/ehs/platform.env exists only on SOC-04.
+# shellcheck source=/dev/null
 source "$ENV_FILE"
 echo "== checking the credentials against $EHS_WAZUH_HOST (TLS verified with $CA)"
 printf 'user = "%s:%s"\n' "$API_USER" "$API_PW" | curl -fsS --config - --cacert "$CA" -X POST \
