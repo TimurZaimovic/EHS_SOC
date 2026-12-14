@@ -119,7 +119,8 @@ EHS platform is running.
   Keycloak: https://$SOC04_IP:8443/admin   (user bootstrap-admin, password KEYCLOAK_ADMIN_PASSWORD
             in $ENV_FILE; create a permanent admin, then delete bootstrap-admin)
 Next:
-  1. Keycloak: create your user in realm "ehs" (with e-mail); sign in to the portal once.
+  1. Keycloak: create your user in realm "ehs" (with e-mail); sign in to the portal once;
+     then sudo ./keycloak-mfa.sh (OTP shown to the platform), sign out and in again.
   2. On EHS-SOC-01: ehs-integration-accounts.sh, and allow $SOC04_IP to 55000 and 9200.
   3. Here: sudo ./set-wazuh-credentials.sh, then the admin commands in deploy/pilot/README.md.
 EOF

@@ -10,6 +10,14 @@ fail() { echo "ehs-portal: $*" >&2; exit 1; }
 : "${EHS_OIDC_AUTHORITY:?ehs-portal: set EHS_OIDC_AUTHORITY, e.g. https://sso.example.org/realms/ehs}"
 : "${EHS_OIDC_CLIENT_ID:=ehs-portal}"
 : "${EHS_API_UPSTREAM:=http://api:8000}"
+# DNS server nginx uses to look up the API host at request time (not only at start), so a
+# recreated API container with a new address keeps working. Default: the container's own
+# resolver (Docker: 127.0.0.11; Kubernetes: the cluster DNS).
+if [ -z "${EHS_DNS_RESOLVER:-}" ]; then
+  EHS_DNS_RESOLVER="$(awk '$1=="nameserver" && $2 ~ /^[0-9.]+$/ {print $2; exit}' /etc/resolv.conf)"
+fi
+[ -n "$EHS_DNS_RESOLVER" ] || fail "no IPv4 nameserver in /etc/resolv.conf: set EHS_DNS_RESOLVER"
+printf '%s' "$EHS_DNS_RESOLVER" | grep -Eq '^[0-9.]+$' || fail "EHS_DNS_RESOLVER must be an IPv4 address"
 
 # Only plain URL characters: these values are written into JSON and an HTTP header.
 for v in "$EHS_OIDC_AUTHORITY" "$EHS_OIDC_CLIENT_ID" "$EHS_API_UPSTREAM"; do
@@ -23,7 +31,7 @@ case "$EHS_OIDC_AUTHORITY" in
 esac
 
 EHS_OIDC_ORIGIN="$(printf '%s' "$EHS_OIDC_AUTHORITY" | sed -E 's#^(https?://[^/]+).*#\1#')"
-export EHS_OIDC_ORIGIN EHS_API_UPSTREAM EHS_OIDC_AUTHORITY EHS_OIDC_CLIENT_ID
+export EHS_OIDC_ORIGIN EHS_API_UPSTREAM EHS_DNS_RESOLVER EHS_OIDC_AUTHORITY EHS_OIDC_CLIENT_ID
 
 mkdir -p /tmp/ehs || fail "cannot create /tmp/ehs"
 printf '{"oidcAuthority":"%s","oidcClientId":"%s","apiBase":"/api/v1"}\n' \
