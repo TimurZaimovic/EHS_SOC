@@ -135,9 +135,9 @@ install its root certificate on the admin PCs).
 **Keycloak.** Sign in to `https://<SOC04>:8443/admin` as `bootstrap-admin`, create a permanent
 admin in the `master` realm and delete `bootstrap-admin`. In realm `ehs`, create each user with
 an e-mail address; OTP setup is required at first sign-in. Each user signs in to the portal once
-so the platform records their identity. Then run `sudo ./keycloak-mfa.sh` once: it makes Keycloak report
-the OTP step in the token (`amr`), without which privileged roles get "Two-factor sign-in required"
-even after an OTP sign-in. Users sign out and in again afterwards.
+so the platform records their identity. Then run `sudo ./keycloak-mfa.sh` once: it sets up levels of authentication (password, then
+OTP = acr "mfa", kept 10 h in the Keycloak session), without which privileged roles get "Two-factor
+sign-in required" after an OTP sign-in, a page reload or a token refresh. Users sign out and in again afterwards.
 
 **Tenant, roles, agents** (on SOC-04):
 ```bash

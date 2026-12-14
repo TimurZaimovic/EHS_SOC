@@ -125,9 +125,6 @@ Parked 12 December 2026 (owner's decision):
   name, dedicated public IP, 1514/TCP (not 80), packet-filter policy, source allow-list per customer.
 - **WatchGuard Firebox** (in 192.168.189.0/24): syslog to SOC-01, now possible over the VPN
   (`deploy/pilot/firebox/`, needs the Firebox IP).
-- **FIM ransomware test**: whodata on `E:\Test Timur*` (group cloud-production) and rules
-  100510–100512 are deployed, but no FIM events arrived yet. Next: check the folder name, the
-  agent's `shared\agent.conf` and `ossec.log` on 192.168.189.143.
 - **Rule 92657 noise**: ~40 Administrator NTLM logons per day from MONSRV on both cloud servers,
   plus ANONYMOUS LOGON. Confirm MONSRV, then tune.
 
@@ -144,6 +141,11 @@ Cloud-production (added 12 December): SectraSBKMON (004, 192.168.189.142) and SE
 - EHS platform on SOC-04 is live (14 Dec): tenant "EHS Group", sites pilot + cloud-production, all 7
   agents imported, alerts flow (ingest + agent-health workers, verified TLS to SOC-01). Alerts
   quarantined before the import were not replayed. KITSUNE still on the mock provider.
+- FIM ransomware test passed (14 Dec): renaming 700 files in `E:\Test Timur ya SOC` on SECTRACLOUDMON
+  fired rule 100511 (level 12, T1486) within a second, with user and process (whodata); events reach
+  the portal (high). Tune later: one 100511 per incident instead of one per 50 files.
+- Keycloak: realm ehs uses flow "ehs loa browser" (level 1 password, level 2 OTP = acr "mfa", kept
+  10 h) from `keycloak-mfa.sh`; without it reloads and token refresh lose MFA (acr=0).
 - SOC-01 indexer now also listens on 10.50.30.200:9200 (ufw: SOC-04 only); certificates reissued with
   the IP (backups `*.pre-ip-*`). The `wazuh-wui` API password was shown on screen once: rotate it.
 - Production: replace self-signed certificates; DNS names for agents.
