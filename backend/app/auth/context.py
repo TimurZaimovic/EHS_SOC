@@ -3,6 +3,7 @@
 Tenant context is derived from the verified identity and its active memberships.
 The X-EHS-Tenant header can only *select* among tenants the user already belongs to.
 """
+import logging
 from dataclasses import dataclass, field
 
 from fastapi import Depends, Header, HTTPException, Request, status
@@ -15,6 +16,8 @@ from app.auth.permissions import GRANT_SCOPES, GRANTEE_ROLES, PRIVILEGED_ROLES, 
 from app.config import get_settings
 from app.db import get_session, set_db_context
 from app.ids import new_id, utcnow
+
+log = logging.getLogger("ehs.auth")
 from app.models import AccessGrant, Membership, User
 
 
@@ -23,6 +26,17 @@ class UserContext:
     user: User
     mfa: bool
     correlation_id: str
+    # Authentication-method claims of the token, kept only to explain an MFA denial in the log.
+    amr: tuple[str, ...] = ()
+    acr: str | None = None
+
+
+def _deny_without_mfa(uctx: UserContext) -> None:
+    # Claims only (no token, no personal data), so the operator can see why MFA was not recognised
+    # (e.g. Keycloak flow steps without an authentication reference, missing amr mapper).
+    log.warning("MFA required but not shown by the token: user=%s amr=%s acr=%s",
+                uctx.user.id, list(uctx.amr), uctx.acr)
+    raise HTTPException(status.HTTP_403_FORBIDDEN, "MFA required for this role")
 
 
 @dataclass
@@ -68,7 +82,7 @@ def get_user_context(request: Request, session: Session = Depends(get_session)) 
 
     set_db_context(session, user_id=user.id)
     corr = request.headers.get("x-correlation-id") or new_id()
-    return UserContext(user=user, mfa=has_mfa(tok), correlation_id=corr)
+    return UserContext(user=user, mfa=has_mfa(tok), correlation_id=corr, amr=tok.amr, acr=tok.acr)
 
 
 def get_tenant_context(
@@ -102,7 +116,7 @@ def get_tenant_context(
     roles = {m.role for m in rows if m.tenant_id == tenant_id}
     s = get_settings()
     if s.require_mfa_for_privileged and roles & PRIVILEGED_ROLES and not uctx.mfa:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "MFA required for this role")
+        _deny_without_mfa(uctx)
 
     set_db_context(session, user_id=uctx.user.id, tenant_id=tenant_id)
     permissions = permissions_for(roles)
@@ -150,7 +164,7 @@ def get_platform_context(
     if uctx.user.platform_role != "platform_super_admin":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not permitted")
     if get_settings().require_mfa_for_privileged and not uctx.mfa:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "MFA required for this role")
+        _deny_without_mfa(uctx)
     # Platform flag: tenant registry and platform audit only. Tenant event tables
     # ignore it (their RLS policies only check app.tenant_id).
     set_db_context(session, user_id=uctx.user.id, platform=True)

@@ -33,6 +33,12 @@
           "protocol": "openid-connect",
           "protocolMapper": "oidc-audience-mapper",
           "config": { "included.custom.audience": "ehs-api", "access.token.claim": "true", "id.token.claim": "false" }
+        },
+        {
+          "name": "amr",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-amr-mapper",
+          "config": { "access.token.claim": "true", "id.token.claim": "true", "introspection.token.claim": "true" }
         }
       ]
     }

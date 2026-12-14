@@ -11,6 +11,7 @@ so the same image runs in development, the pilot and production.
 | `EHS_OIDC_AUTHORITY` | yes | `https://sso.example.org/realms/ehs` | Keycloak realm URL as the **browser** reaches it. Must be `https` (plain `http` only for `localhost`). Must equal the API's `EHS_OIDC_ISSUER` |
 | `EHS_OIDC_CLIENT_ID` | no | `ehs-portal` | Keycloak client id |
 | `EHS_API_UPSTREAM` | no | `http://api:8000` | Where nginx forwards `/api/` |
+| `EHS_DNS_RESOLVER` | no | `127.0.0.11` | DNS server for the API host, looked up again every 10 s (default: first IPv4 `nameserver` in `/etc/resolv.conf`) |
 
 The container refuses to start if `EHS_OIDC_AUTHORITY` is missing, uses plain http for a
 non-local host, or contains unexpected characters.
