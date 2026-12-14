@@ -3,10 +3,16 @@
 # syslog directly. Only on a trusted internal network. Production/customer sites use a
 # hardened Site Sensor relay with authenticated TLS forwarding instead.
 #
-# Usage: sudo ./wazuh-syslog-receiver.sh            (reads FIREBOX_IP, SOC01_IP from pilot.env)
+# Usage: sudo ./wazuh-syslog-receiver.sh [LISTEN_IP [IFACE]]
+#   Reads FIREBOX_IP (and SOC01_IP) from /etc/ehs/pilot.env. LISTEN_IP defaults to SOC01_IP;
+#   for a Firebox behind the site-to-site VPN use SOC-01's VPN address, e.g.
+#   sudo ./wazuh-syslog-receiver.sh 10.50.10.234 ens192   (ufw rule then only on that interface)
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "run as root"; exit 1; }
 source /etc/ehs/pilot.env
+[[ -n ${FIREBOX_IP:-} ]] || { echo "set FIREBOX_IP in /etc/ehs/pilot.env"; exit 1; }
+LISTEN_IP="${1:-$SOC01_IP}"
+IFACE="${2:-}"
 OSSEC=/var/ossec/etc/ossec.conf
 
 if grep -q "EHS-FIREBOX-SYSLOG" "$OSSEC"; then
@@ -24,12 +30,16 @@ cat >> "$OSSEC" <<EOF
     <port>514</port>
     <protocol>udp</protocol>
     <allowed-ips>${FIREBOX_IP}</allowed-ips>
-    <local_ip>${SOC01_IP}</local_ip>
+    <local_ip>${LISTEN_IP}</local_ip>
   </remote>
 </ossec_config>
 EOF
 
-ufw allow from "$FIREBOX_IP" to "$SOC01_IP" port 514 proto udp comment 'WatchGuard Firebox syslog'
+if [[ -n $IFACE ]]; then
+  ufw allow in on "$IFACE" from "$FIREBOX_IP" to "$LISTEN_IP" port 514 proto udp comment 'WatchGuard Firebox syslog'
+else
+  ufw allow from "$FIREBOX_IP" to "$LISTEN_IP" port 514 proto udp comment 'WatchGuard Firebox syslog'
+fi
 echo "Restarting wazuh-manager (do this in an approved maintenance window)…"
 systemctl restart wazuh-manager
 sleep 5
@@ -39,7 +49,7 @@ cat <<EOF
 
 Next, on the Firebox (Fireware Web UI → System → Logging → Syslog Server):
   * Enable "Send log messages to these syslog servers" → Add
-  * IP ${SOC01_IP}, port 514, format: Syslog (not IBM LEEF)
+  * IP ${LISTEN_IP}, port 514, format: Syslog (not IBM LEEF)
   * Enable timestamp and serial number
   * Facilities: Alarm, Traffic, Event (add Diagnostic/Performance later only if needed)
 Then verify packets arrive:   tcpdump -ni any udp port 514 and host ${FIREBOX_IP} -c 5

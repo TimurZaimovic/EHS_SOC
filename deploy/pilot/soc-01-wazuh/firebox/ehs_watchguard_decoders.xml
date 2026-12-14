@@ -1,0 +1,91 @@
+<!--
+  EHS: WatchGuard Firebox (Fireware) syslog, format "Syslog" with time stamp and serial number.
+  Example (after the syslog header):
+    804C0350A9BC0 BERGFireB1 (2026-12-14T13:56:04) firewall: msg_id="3000-0148" Allow VLAN48
+    External tcp ... src_ip="192.168.189.146" dst_ip="10.50.10.155" src_port="54297"
+    dst_port="443" src_intf="VLAN48" dst_intf="External"  (BOVPN-Allow.out-00)
+  Only metadata fields are extracted (addresses, ports, interfaces, action, message id, policy,
+  message text, country). URL paths, query strings and file names in proxy lines are not
+  extracted; allowed traffic does not raise alerts (see ehs_watchguard_rules.xml).
+-->
+<decoder name="ehs-watchguard">
+  <prematch type="pcre2">\(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\) [\w.-]+(?:\[\d+\])?: </prematch>
+</decoder>
+
+<decoder name="ehs-watchguard-fields">
+  <parent>ehs-watchguard</parent>
+  <regex type="pcre2">\(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\) ([\w.-]+)(?:\[\d+\])?: </regex>
+  <order>wg_process</order>
+</decoder>
+
+<decoder name="ehs-watchguard-fields">
+  <parent>ehs-watchguard</parent>
+  <regex type="pcre2">msg_id="([^"]+)"</regex>
+  <order>id</order>
+</decoder>
+
+<decoder name="ehs-watchguard-fields">
+  <parent>ehs-watchguard</parent>
+  <regex type="pcre2">msg_id="[^"]+" (Allow|Deny)\b</regex>
+  <order>action</order>
+</decoder>
+
+<decoder name="ehs-watchguard-fields">
+  <parent>ehs-watchguard</parent>
+  <regex type="pcre2">\bsrc_ip="([^"]+)"</regex>
+  <order>srcip</order>
+</decoder>
+
+<decoder name="ehs-watchguard-fields">
+  <parent>ehs-watchguard</parent>
+  <regex type="pcre2">\bdst_ip="([^"]+)"</regex>
+  <order>dstip</order>
+</decoder>
+
+<decoder name="ehs-watchguard-fields">
+  <parent>ehs-watchguard</parent>
+  <regex type="pcre2">\bsrc_port="(\d+)"</regex>
+  <order>srcport</order>
+</decoder>
+
+<decoder name="ehs-watchguard-fields">
+  <parent>ehs-watchguard</parent>
+  <regex type="pcre2">\bdst_port="(\d+)"</regex>
+  <order>dstport</order>
+</decoder>
+
+<decoder name="ehs-watchguard-fields">
+  <parent>ehs-watchguard</parent>
+  <regex type="pcre2">msg_id="[^"]+" (?:Allow|Deny) .*? (tcp|udp|icmp|gre|esp)\b</regex>
+  <order>protocol</order>
+</decoder>
+
+<decoder name="ehs-watchguard-fields">
+  <parent>ehs-watchguard</parent>
+  <regex type="pcre2">\bsrc_intf="([^"]*)"</regex>
+  <order>wg_src_intf</order>
+</decoder>
+
+<decoder name="ehs-watchguard-fields">
+  <parent>ehs-watchguard</parent>
+  <regex type="pcre2">\bdst_intf="([^"]*)"</regex>
+  <order>wg_dst_intf</order>
+</decoder>
+
+<decoder name="ehs-watchguard-fields">
+  <parent>ehs-watchguard</parent>
+  <regex type="pcre2">\bmsg="([^"]*)"</regex>
+  <order>wg_msg</order>
+</decoder>
+
+<decoder name="ehs-watchguard-fields">
+  <parent>ehs-watchguard</parent>
+  <regex type="pcre2">\bgeo_src="([^"]*)"</regex>
+  <order>wg_geo_src</order>
+</decoder>
+
+<decoder name="ehs-watchguard-fields">
+  <parent>ehs-watchguard</parent>
+  <regex type="pcre2">\(([^()"]+-\d\d)\)\s*$</regex>
+  <order>wg_policy</order>
+</decoder>
