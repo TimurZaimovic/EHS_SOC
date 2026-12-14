@@ -1,6 +1,7 @@
 """Wazuh alert ingestion worker.
 
-Flow per alert: validate -> normalize -> resolve owning agent (server-side) ->
+Flow per alert: validate -> normalize -> resolve owner (server-side: the syslog source for
+syslog the manager received, else the agent) ->
 set tenant context -> insert (idempotent on dedup_key) -> enqueue for KITSUNE.
 Unmapped alerts go to ingest_quarantine, never to a tenant.
 """
@@ -47,7 +48,13 @@ def ingest_hits(session: Session, hits: list[dict], instance: str) -> IngestStat
 
         set_db_context(session)  # no tenant while resolving
         owner = None
-        if n.engine_agent_id:
+        if n.syslog_source_ip:  # syslog via the manager: the sending device decides
+            owner = session.execute(
+                text("SELECT source_id, tenant_id, site_id, asset_id"
+                     " FROM ehs_resolve_syslog_source(:i, cast(:ip as inet))"),
+                {"i": instance, "ip": n.syslog_source_ip},
+            ).first()
+        if owner is None and n.engine_agent_id:
             owner = session.execute(
                 text("SELECT agent_id, tenant_id, site_id, asset_id FROM ehs_resolve_agent(:i, :a)"),
                 {"i": instance, "a": n.engine_agent_id},

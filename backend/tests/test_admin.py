@@ -3,8 +3,8 @@ registered on the Wazuh manager outside the platform."""
 import pytest
 from sqlalchemy import text
 
-from app.admin import (AdminError, create_site, create_tenant, grant_role, import_wazuh_agents,
-                       make_platform_admin)
+from app.admin import (AdminError, add_syslog_source, create_site, create_tenant, grant_role,
+                       import_wazuh_agents, make_platform_admin)
 from app.db import make_session
 from app.integrations.wazuh.client import WazuhAgentInfo
 from tests.conftest import ISSUER, auth
@@ -117,3 +117,19 @@ def test_roles_need_a_signed_in_user(session, owner_engine, client):
     with pytest.raises(AdminError):
         grant_role(session, "olga-operator@test", "Roles Tenant", "tenant_admin")  # twice
     session.rollback()
+
+
+def test_add_syslog_source(session, owner_engine):
+    create_tenant(session, "Syslog Tenant", "ehs_hosted", "managed_soc")
+    create_site(session, "Syslog Tenant", "cloud-production", "Europe/Sarajevo")
+    src = add_syslog_source(session, "Syslog Tenant", "cloud-production", "192.0.2.1", "fw-1", "adm-sys")
+    session.commit()
+    with owner_engine.connect() as c:
+        a = c.execute(text("SELECT asset_type, hostname FROM assets WHERE id = :a"), {"a": src.asset_id}).one()
+        n = c.execute(text("SELECT count(*) FROM audit_records WHERE action = 'syslog_source.add' "
+                           "AND target_id = :i"), {"i": src.id}).scalar()
+    assert tuple(a) == ("firewall", "fw-1") and n == 1
+    for bad in (("cloud-production", "192.0.2.1"), ("cloud-production", "not-an-ip"), ("nope", "192.0.2.2")):
+        with pytest.raises(AdminError):
+            add_syslog_source(session, "Syslog Tenant", bad[0], bad[1], "fw-x", "adm-sys")
+        session.rollback()

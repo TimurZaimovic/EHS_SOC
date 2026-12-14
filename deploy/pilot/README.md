@@ -195,6 +195,12 @@ sudo $A grant <your e-mail> "EHS Group" tenant_admin
      --map cloud-production=cloud-production --manager-site pilot --dry-run
    ```
    Alerts from agents the platform doesn't know go to quarantine, never to a tenant.
+5. Register devices that send syslog to the manager (§6), such as the Firebox:
+   ```bash
+   sudo $A add-syslog-source "EHS Group" cloud-production 192.168.189.1 --name BERGFireB1
+   ```
+   Wazuh files their alerts under the manager's agent 000. With this step they go to the device's
+   own site and asset instead. A sender that isn't registered falls back to agent 000's site.
 
 ## 7. Validation checklist (Installation Guide §13)
 

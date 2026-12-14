@@ -6,12 +6,14 @@
     python -m app.admin grant someone@example.org "EHS Group" tenant_admin
     python -m app.admin import-wazuh-agents "EHS Group" --map ehs-internal-pilot=pilot \
         --map cloud-production=cloud-production --manager-site pilot [--dry-run]
+    python -m app.admin add-syslog-source "EHS Group" cloud-production 192.168.189.1 --name BERGFireB1
 
 They connect as ehs_app like the API, so RLS applies, and every change writes an audit
 record (actor "system" / "admin-cli"). A user must have signed in to the portal once
 before they can be given a role: the platform never creates identities itself.
 """
 import argparse
+import ipaddress
 import sys
 from dataclasses import dataclass
 
@@ -23,7 +25,7 @@ from app import audit
 from app.config import get_settings
 from app.db import make_session, set_db_context
 from app.integrations.wazuh.client import WazuhAgentInfo, WazuhApiClient
-from app.models import Agent, Asset, KitsuneSchedule, Membership, Site, Tenant, User
+from app.models import Agent, Asset, KitsuneSchedule, Membership, Site, SyslogSource, Tenant, User
 
 ACTOR = "admin-cli"
 DEFAULT_KITSUNE_WINDOWS = [
@@ -172,6 +174,40 @@ def import_wazuh_agents(session: Session, agents: list[WazuhAgentInfo], instance
     return res
 
 
+def add_syslog_source(session: Session, tenant_name: str, site_name: str, source_ip: str, name: str,
+                      instance: str, asset_type: str = "firewall") -> SyslogSource:
+    """Attribute syslog that a device sends to the Wazuh manager to the device's own tenant and
+    site (Wazuh files it under the manager's agent 000). Creates an asset for the device."""
+    try:
+        ip = str(ipaddress.ip_address(source_ip))
+    except ValueError:
+        raise AdminError(f"not an IP address: {source_ip}") from None
+    tenant = _tenant(session, tenant_name)
+    set_db_context(session, tenant_id=tenant.id)
+    site = session.scalar(select(Site).where(Site.tenant_id == tenant.id, Site.name == site_name))
+    if site is None:
+        raise AdminError(f"unknown site in {tenant_name}: {site_name}")
+    set_db_context(session)
+    taken = session.execute(text("SELECT tenant_id FROM ehs_resolve_syslog_source(:i, cast(:ip as inet))"),
+                            {"i": instance, "ip": ip}).first()
+    if taken is not None:
+        raise AdminError(f"{ip} on {instance} is already a syslog source")
+    set_db_context(session, tenant_id=tenant.id)
+    asset = Asset(tenant_id=tenant.id, site_id=site.id, asset_type=asset_type, hostname=name)
+    session.add(asset)
+    session.flush()
+    src = SyslogSource(tenant_id=tenant.id, site_id=site.id, asset_id=asset.id,
+                       engine_instance=instance, source_ip=ip)
+    session.add(src)
+    session.flush()
+    audit.record(session, tenant_id=tenant.id, actor_type="system", actor_id=ACTOR,
+                 action="syslog_source.add", target_type="syslog_source", target_id=src.id,
+                 details={"engine_instance": instance, "source_ip": ip, "name": name,
+                          "site_id": site.id, "asset_id": asset.id})
+    set_db_context(session)
+    return src
+
+
 def _parse_map(values: list[str]) -> dict[str, str]:
     out = {}
     for v in values:
@@ -204,6 +240,12 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--map", action="append", default=[], metavar="GROUP=SITE")
     c.add_argument("--manager-site", help="import the manager's own agent 000 into this site")
     c.add_argument("--dry-run", action="store_true")
+    c = sub.add_parser("add-syslog-source")
+    c.add_argument("tenant")
+    c.add_argument("site")
+    c.add_argument("ip", help="the address the device sends syslog from")
+    c.add_argument("--name", required=True, help="device name, e.g. the firewall's hostname")
+    c.add_argument("--asset-type", default="firewall", choices=["firewall", "server", "sensor", "service"])
     args = p.parse_args(argv)
 
     session = make_session()
@@ -231,6 +273,10 @@ def main(argv: list[str] | None = None) -> int:
                 print("already known " + line)
             for line in r.skipped_unmapped:
                 print("not mapped    " + line)
+        elif args.cmd == "add-syslog-source":
+            src = add_syslog_source(session, args.tenant, args.site, args.ip, args.name,
+                                    get_settings().wazuh_instance_name, args.asset_type)
+            print(f"syslog source {args.ip} ({args.name}) -> {args.tenant}/{args.site} id={src.id}")
         if getattr(args, "dry_run", False):
             session.rollback()
         else:

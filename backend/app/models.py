@@ -93,6 +93,19 @@ class Agent(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class SyslogSource(Base):
+    """A device that sends syslog to a Wazuh manager; its alerts go to this tenant/site/asset."""
+    __tablename__ = "syslog_sources"
+    id: Mapped[str] = _id()
+    tenant_id: Mapped[str]
+    site_id: Mapped[str]
+    asset_id: Mapped[str]
+    engine_instance: Mapped[str]
+    source_ip: Mapped[str] = mapped_column(INET)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class EnrollmentToken(Base):
     __tablename__ = "enrollment_tokens"
     id: Mapped[str] = _id()
