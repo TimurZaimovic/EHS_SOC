@@ -35,6 +35,7 @@ The owner's own laptop is `BERG-WS78` (10.50.10.7); logons from it to `CLAUDE` a
 | EHS-SOC-01 | 10.50.30.200 | Ubuntu 24.04 | Wazuh 4.14.11 all-in-one. Dashboard https://10.50.30.200 |
 | EHS-SOC-02 | 10.50.30.201 | Ubuntu 26.04 | Suricata 8.0.8, mirror NIC `ens192`, Wazuh agent 001 |
 | EHS-SOC-03 | 10.50.30.202 | Ubuntu 26.04 | Greenbone CE containers |
+| EHS-SOC-04 | 10.50.30.203 | Ubuntu 24.04 | EHS platform (14 Dec): portal https://10.50.30.203, Keycloak :8443, API, workers (`deploy/pilot/soc-04-platform/`, README §6a) |
 
 - Admin account on all VMs: `ehs`, SSH key login only; SSH allowed only from 10.50.30.0/24.
 - Pilot settings: `C:\Claude\pilot.env` on the PC (not in git), `/etc/ehs/pilot.env` on each VM
@@ -116,12 +117,35 @@ Copying updated pilot scripts to a VM: `scp -r deploy\pilot ehs@<ip>:~/` from th
 
 ## Open items
 
+Parked 12 December 2026 (owner's decision):
+- **Agents over the public internet** (no VPN): not working yet. Tried Firebox NAT
+  217.75.199.54:80 → 10.50.30.200:1514; the source arrived un-NATed (217.75.201.59) and ufw blocked
+  it, then traffic stopped reaching SOC-01 at all. The NAT has been removed on the Firebox; the
+  ufw rule for 217.75.201.59 on SOC-01 is still there and should go. Recommended design: DNS
+  name, dedicated public IP, 1514/TCP (not 80), packet-filter policy, source allow-list per customer.
+- **WatchGuard Firebox** (in 192.168.189.0/24): syslog to SOC-01, now possible over the VPN
+  (`deploy/pilot/firebox/`, needs the Firebox IP).
+- **FIM ransomware test**: whodata on `E:\Test Timur*` (group cloud-production) and rules
+  100510–100512 are deployed, but no FIM events arrived yet. Next: check the folder name, the
+  agent's `shared\agent.conf` and `ossec.log` on 192.168.189.143.
+- **Rule 92657 noise**: ~40 Administrator NTLM logons per day from MONSRV on both cloud servers,
+  plus ANONYMOUS LOGON. Confirm MONSRV, then tune.
+
+Cloud-production (added 12 December): SectraSBKMON (004, 192.168.189.142) and SECTRACLOUDMON
+(005, 192.168.189.143) connect over the site-to-site VPN to SOC-01's second NIC `ens192`
+10.50.10.234 (route 192.168.189.0/24 via 10.50.10.1; ufw 1514 from 192.168.189.0/24 on ens192;
+`arp_ignore=1`/`arp_announce=2` so the Firebox doesn't see SOC-01 on two interfaces). Windows bundle:
+`New-AgentBundle.ps1 -Group cloud-production -Manager 10.50.10.234`.
+
 - CLAUDE: turn off TLS 1.0/1.1 for RDP (Greenbone 4.3 Medium); needs a reboot.
 - SOC VMs: remove weak SSH MAC algorithms (Greenbone 2.6 Low).
 - SOC-03: `greenbone-community` systemd unit is inactive; Docker restarts the containers anyway.
 - WatchGuard Firebox syslog (`deploy/pilot/firebox/`), when the owner is ready.
-- Deploy the EHS platform, create the Wazuh integration accounts
-  (`soc-01-wazuh/ehs-integration-accounts.sh`), point the ingest and agent-health workers at Wazuh.
+- EHS platform on SOC-04 is live (14 Dec): tenant "EHS Group", sites pilot + cloud-production, all 7
+  agents imported, alerts flow (ingest + agent-health workers, verified TLS to SOC-01). Alerts
+  quarantined before the import were not replayed. KITSUNE still on the mock provider.
+- SOC-01 indexer now also listens on 10.50.30.200:9200 (ufw: SOC-04 only); certificates reissued with
+  the IP (backups `*.pre-ip-*`). The `wazuh-wui` API password was shown on screen once: rotate it.
 - Production: replace self-signed certificates; DNS names for agents.
 - Platform backlog: alerts when the Wazuh manager/indexer itself is down; notifications for
   support-access requests; enrollment and site admin pages; criteria 8, 11, 12, 13.

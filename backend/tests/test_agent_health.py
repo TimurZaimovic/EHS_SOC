@@ -184,7 +184,7 @@ def test_assets_api_reports_agent_status_per_tenant(client, world, owner_engine)
     assert client.get(f"/api/v1/assets/{asset_id}", headers=auth("bob-admin-b")).status_code == 404
 
 
-def test_wazuh_client_pages_through_agents_and_skips_the_manager():
+def test_wazuh_client_pages_through_agents_and_reports_the_manager_as_seen_now():
     pages = {
         0: {"affected_items": [{"id": "000", "lastKeepAlive": "9999-12-31T23:59:59+00:00"},
                                {"id": "001", "lastKeepAlive": "2026-12-10T11:59:00+00:00", "version": "Wazuh v4.14.11"}],
@@ -200,8 +200,34 @@ def test_wazuh_client_pages_through_agents_and_skips_the_manager():
 
     c = WazuhApiClient(Settings(wazuh_api_user="u", wazuh_api_password="p"))
     c._http = httpx.Client(base_url="https://wazuh.test", transport=httpx.MockTransport(handler))
+    before = datetime.now(UTC)
     got = c.list_agent_keepalives(page_size=2)
-    assert [(k.engine_agent_id, k.last_keepalive is not None) for k in got] == [("001", True), ("002", False)]
+    # The manager's far-future placeholder is replaced by "now": its API just answered.
+    assert [(k.engine_agent_id, k.last_keepalive is not None) for k in got] == [
+        ("000", True), ("001", True), ("002", False)]
+    assert got[0].last_keepalive >= before
+
+
+def test_wazuh_client_lists_agents_with_groups_and_os():
+    page = {"affected_items": [
+        {"id": "000", "name": "ehs-soc-01", "os": {"name": "Ubuntu", "version": "24.04"}, "version": "Wazuh v4.14.11"},
+        {"id": "004", "name": "SectraSBKMON", "group": ["cloud-production"],
+         "os": {"name": "Microsoft Windows Server 2022", "version": "10.0.20348"}},
+        {"id": "005", "name": "never-seen", "group": ["default", "cloud-production"]},
+    ], "total_affected_items": 3}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/security/user/authenticate":
+            return httpx.Response(200, json={"data": {"token": "t"}})
+        assert "group" in req.url.params["select"]
+        return httpx.Response(200, json={"error": 0, "data": page})
+
+    c = WazuhApiClient(Settings(wazuh_api_user="u", wazuh_api_password="p"))
+    c._http = httpx.Client(base_url="https://wazuh.test", transport=httpx.MockTransport(handler))
+    got = {a.engine_agent_id: a for a in c.list_agents()}
+    assert got["000"].groups == [] and got["000"].os_name == "Ubuntu"
+    assert got["004"].groups == ["cloud-production"] and got["004"].os_version == "10.0.20348"
+    assert got["005"].groups == ["default", "cloud-production"] and got["005"].os_name is None
 
 
 def test_wazuh_client_failure_is_a_wazuh_error():

@@ -1,0 +1,139 @@
+# EHS platform on EHS-SOC-04 (internal pilot). Started by install.sh with
+#   docker compose --env-file /etc/ehs/platform.env -f compose.yaml up -d
+# Only Caddy is reachable from the network (443 portal, 8443 Keycloak), with TLS from Caddy's
+# internal CA. Caddy uses host networking on purpose: ports published by Docker bypass ufw,
+# host ports don't, so ufw's PORTAL_CIDRS rules really apply. Portal and Keycloak listen on
+# 127.0.0.1 only.
+# The Wazuh workers start with "--profile wazuh" once set-wazuh-credentials.sh has run.
+name: ehs-pilot
+
+x-app-env: &app-env
+  EHS_DATABASE_URL: postgresql+psycopg://ehs_app:${EHS_APP_PASSWORD:?}@postgres/ehs
+  EHS_OIDC_ISSUER: https://${EHS_PUBLIC_HOST:?}:8443/realms/ehs
+  EHS_OIDC_JWKS_URL: http://keycloak:8080/realms/ehs/protocol/openid-connect/certs
+  EHS_OIDC_AUDIENCE: ehs-api
+  EHS_KITSUNE_PROVIDER: mock
+  EHS_WAZUH_INSTANCE_NAME: ehs-soc-01
+  EHS_WAZUH_MANAGER_ADDRESS: ${EHS_WAZUH_HOST:?}
+  EHS_WAZUH_API_URL: https://${EHS_WAZUH_HOST:?}:55000
+  EHS_WAZUH_API_USER: ${EHS_WAZUH_API_USER:-}
+  EHS_WAZUH_API_PASSWORD: ${EHS_WAZUH_API_PASSWORD:-}
+  EHS_WAZUH_INDEXER_URL: https://${EHS_WAZUH_HOST:?}:9200
+  EHS_WAZUH_INDEXER_USER: ${EHS_WAZUH_INDEXER_USER:-}
+  EHS_WAZUH_INDEXER_PASSWORD: ${EHS_WAZUH_INDEXER_PASSWORD:-}
+  EHS_WAZUH_CA_BUNDLE: /etc/ehs/wazuh-ca.pem
+
+x-backend: &backend
+  build: ../../../backend
+  image: ehs-backend:pilot
+  restart: unless-stopped
+  environment: *app-env
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?}
+      EHS_OWNER_PASSWORD: ${EHS_OWNER_PASSWORD:?}
+      EHS_APP_PASSWORD: ${EHS_APP_PASSWORD:?}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./pg-init.sh:/docker-entrypoint-initdb.d/10-ehs-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 30
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
+      KC_HOSTNAME: https://${EHS_PUBLIC_HOST:?}:8443
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"   # the API fetches keys over the internal network
+      KC_HTTP_ENABLED: "true"                   # TLS ends at Caddy
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: bootstrap-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+    ports:
+      - "127.0.0.1:18081:8080"
+    volumes:
+      - /etc/ehs/realm-ehs.json:/opt/keycloak/data/import/realm-ehs.json:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  migrate:
+    build: ../../../backend
+    image: ehs-backend:pilot
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      EHS_MIGRATION_DATABASE_URL: postgresql+psycopg://ehs_owner:${EHS_OWNER_PASSWORD:?}@postgres/ehs
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *backend
+    volumes:
+      # The admin CLI (agent import) runs here and talks to the Wazuh API. install.sh creates an
+      # empty placeholder so Docker never turns the path into a directory before the CA exists.
+      - /etc/ehs/wazuh-ca.pem:/etc/ehs/wazuh-ca.pem:ro
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      keycloak: { condition: service_started }
+
+  portal:
+    build: ../../../frontend
+    image: ehs-portal:pilot
+    restart: unless-stopped
+    environment:
+      EHS_OIDC_AUTHORITY: https://${EHS_PUBLIC_HOST:?}:8443/realms/ehs
+      EHS_API_UPSTREAM: http://api:8000
+    ports:
+      - "127.0.0.1:18080:8080"
+    depends_on:
+      api: { condition: service_started }
+
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    environment:
+      EHS_PUBLIC_HOST: ${EHS_PUBLIC_HOST:?}
+    network_mode: host
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      portal: { condition: service_started }
+      keycloak: { condition: service_started }
+
+  worker-kitsune:
+    <<: *backend
+    command: ["python", "-m", "app.workers", "kitsune"]
+
+  worker-ingest:
+    <<: *backend
+    profiles: ["wazuh"]
+    command: ["python", "-m", "app.workers", "ingest-wazuh"]
+    volumes:
+      - /etc/ehs/wazuh-ca.pem:/etc/ehs/wazuh-ca.pem:ro
+
+  worker-agent-health:
+    <<: *backend
+    profiles: ["wazuh"]
+    command: ["python", "-m", "app.workers", "agent-health"]
+    volumes:
+      - /etc/ehs/wazuh-ca.pem:/etc/ehs/wazuh-ca.pem:ro
+
+volumes:
+  pgdata:
+  caddy-data:
