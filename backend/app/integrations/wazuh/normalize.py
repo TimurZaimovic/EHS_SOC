@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 SCHEMA_VERSION = "1.0"
+MANAGER_AGENT_ID = "000"
 
 # Wazuh rule levels are 0-15. Initial mapping; tune after the pilot.
 def severity_from_level(level: int) -> str:
@@ -71,6 +72,9 @@ class NormalizedAlert:
     rule_id: str | None
     title: str | None
     raw_reference: str
+    # Set for syslog received by the manager itself (agent 000): Wazuh puts the sender's IP
+    # in `location`. Ingest uses it to find the device's own tenant/site.
+    syslog_source_ip: str | None = None
     schema_version: str = SCHEMA_VERSION
 
 
@@ -94,8 +98,10 @@ def normalize_wazuh_hit(hit: dict[str, Any], instance: str) -> NormalizedAlert:
     title = rule.get("description")
     if title:
         title = str(title)[:300]
+    engine_agent_id = str(agent["id"]) if agent.get("id") is not None else None
     return NormalizedAlert(
-        engine_agent_id=str(agent["id"]) if agent.get("id") is not None else None,
+        engine_agent_id=engine_agent_id,
+        syslog_source_ip=_ip(src.get("location")) if engine_agent_id == MANAGER_AGENT_ID else None,
         dedup_key=f"wazuh:{instance}:{doc_id}",
         event_time=_ts(src["timestamp"]),
         category=category_from_groups(list(rule.get("groups") or [])),

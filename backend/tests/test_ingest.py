@@ -111,3 +111,37 @@ def test_future_timestamp_quarantined(world):
     finally:
         s.close()
     assert stats.quarantined == 1
+
+
+def syslog_hit(doc_id, location, agent_id="000"):
+    h = hit(doc_id, agent_id=agent_id, location=location)
+    h["_source"]["agent"] = {"id": agent_id, "name": "ehs-soc-01"}
+    return h
+
+
+def test_normalize_takes_syslog_sender_only_from_manager_alerts():
+    assert normalize_wazuh_hit(syslog_hit("s-n1", "192.0.2.1"), "i").syslog_source_ip == "192.0.2.1"
+    # An agent's location is a log file path, never a sender.
+    assert normalize_wazuh_hit(syslog_hit("s-n2", "192.0.2.1", agent_id="001"), "i").syslog_source_ip is None
+    assert normalize_wazuh_hit(syslog_hit("s-n3", "/var/log/syslog"), "i").syslog_source_ip is None
+
+
+def test_syslog_via_manager_goes_to_the_sending_devices_site(world, owner_engine):
+    # The device belongs to tenant B; the manager's agent 000 is not mapped in this world.
+    with owner_engine.begin() as c:
+        c.execute(text("INSERT INTO syslog_sources (id, tenant_id, site_id, asset_id, engine_instance, source_ip)"
+                       " VALUES ('01JSYSLOGSRCB0000000000000', :t, :s, :a, 'ehs-soc-01', '192.0.2.10')"),
+                  {"t": world.tenant_b, "s": world.site_b, "a": world.asset_b})
+    s = make_session()
+    try:
+        stats = ingest_hits(s, [syslog_hit("sys-1", "192.0.2.10"), syslog_hit("sys-2", "192.0.2.99")],
+                            "ehs-soc-01")
+        other = ingest_hits(s, [syslog_hit("sys-3", "192.0.2.10")], "some-other-manager")
+        s.commit()
+    finally:
+        s.close()
+    assert (stats.stored, stats.quarantined, other.quarantined) == (1, 1, 1)
+    with owner_engine.connect() as c:
+        row = c.execute(text("SELECT tenant_id, site_id, asset_id FROM security_events "
+                             "WHERE dedup_key = 'wazuh:ehs-soc-01:sys-1'")).one()
+    assert tuple(row) == (world.tenant_b, world.site_b, world.asset_b)

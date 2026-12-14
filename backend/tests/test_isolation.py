@@ -165,3 +165,17 @@ def test_resolve_agent_function_returns_only_requested_agent(app_engine, world):
         rows = c.execute(text("SELECT * FROM ehs_resolve_agent('ehs-soc-01', '001')")).all()
         none = c.execute(text("SELECT * FROM ehs_resolve_agent('ehs-soc-01', '999')")).all()
     assert len(rows) == 1 and rows[0].tenant_id == world.tenant_a and none == []
+
+
+def test_syslog_sources_are_tenant_isolated(app_engine, owner_engine, world):
+    with owner_engine.begin() as c:
+        c.execute(text("INSERT INTO syslog_sources (id, tenant_id, site_id, asset_id, engine_instance, source_ip)"
+                       " VALUES ('01JSYSLOGSRCISO00000000000', :t, :s, :a, 'iso-inst', '198.51.100.1')"),
+                  {"t": world.tenant_b, "s": world.site_b, "a": world.asset_b})
+    with app_engine.begin() as c:
+        _ctx(c, world.tenant_a)
+        assert c.execute(text("SELECT count(*) FROM syslog_sources WHERE engine_instance = 'iso-inst'")).scalar() == 0
+    with app_engine.begin() as c:
+        rows = c.execute(text("SELECT * FROM ehs_resolve_syslog_source('iso-inst', '198.51.100.1')")).all()
+        none = c.execute(text("SELECT * FROM ehs_resolve_syslog_source('iso-inst', '198.51.100.2')")).all()
+    assert len(rows) == 1 and rows[0].tenant_id == world.tenant_b and none == []
