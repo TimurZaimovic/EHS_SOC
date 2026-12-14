@@ -120,6 +120,10 @@ services:
     <<: *backend
     command: ["python", "-m", "app.workers", "kitsune"]
 
+  worker-anomaly:
+    <<: *backend
+    command: ["python", "-m", "app.workers", "anomaly"]
+
   worker-ingest:
     <<: *backend
     profiles: ["wazuh"]
