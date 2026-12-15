@@ -42,7 +42,9 @@ The owner's own laptop is `BERG-WS78` (10.50.10.7); logons from it to `CLAUDE` a
   (root-only, read with `sudo`).
 - Wazuh agents: 000 `ehs-soc-01` (the manager itself; it gets no separate agent),
   001 `ehs-soc-02` (Linux), 002 `CLAUDE` (Windows Server 2022, 10.50.30.80), 003 `ehs-soc-03`
-  (Linux, added 11 December). 001–003 are in group `ehs-internal-pilot`.
+  (Linux, added 11 December), 007 `APPSTAGE` (Windows Server 2022, 10.50.30.211) and 008
+  `DBSTAGE` (Windows Server 2022, 10.50.30.212), both added 15 December. 001–003, 007 and 008 are
+  in group `ehs-internal-pilot` (site pilot in the platform).
 - The pilot scripts are copied to `~/pilot/` on each VM (a copy of `deploy/pilot`; compare
   hashes with the repo before running them).
 - Greenbone web UI is bound to localhost on SOC-03. From the PC:
@@ -142,8 +144,8 @@ Cloud-production (added 12 December): SectraSBKMON (004, 192.168.189.142) and SE
     traffic is not alerted.
   - To do: tune the IPS/AV/APT message patterns when real events arrive. They were written from
     the Fireware docs and tested with sample lines only.
-- EHS platform on SOC-04 is live (14 Dec): tenant "EHS Group", sites pilot + cloud-production, all 7
-  agents imported, alerts flow (ingest + agent-health workers, verified TLS to SOC-01). Alerts
+- EHS platform on SOC-04 is live (14 Dec): tenant "EHS Group", sites pilot + cloud-production, all
+  agents imported (000–008 since 15 Dec), alerts flow (ingest + agent-health workers, verified TLS to SOC-01). Alerts
   quarantined before the import were not replayed. KITSUNE still on the mock provider.
 - Syslog devices are registered with `app.admin add-syslog-source`; the Firebox is one, in
   cloud-production. 35 Firebox events from before that stay in site pilot.

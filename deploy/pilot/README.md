@@ -294,3 +294,12 @@ EHS-SOC-01 gets no separate agent: the manager monitors its own host as agent 00
 Open: TLS 1.0/1.1 off for RDP on CLAUDE (needs a reboot); stronger SSH MACs on the VMs;
 `greenbone-community` systemd unit shows inactive although Docker keeps the containers running;
 Firebox syslog; EHS platform integration accounts once the platform is deployed.
+
+### 15 December 2026
+
+| Item | Result |
+|---|---|
+| Agents APPSTAGE, DBSTAGE | Windows Server 2022 staging servers 10.50.30.211 and 10.50.30.212. Registered on EHS-SOC-01 with `register-agent.sh <name> ehs-internal-pilot` (IDs 007 and 008), agent 4.14.11 installed with `Install-WazuhAgent.ps1 -Manager 10.50.30.200`. Both Active; already allowed by the mgmt-VLAN ufw rule for 1514/TCP |
+| Platform import | `import-wazuh-agents` (dry run, then for real) added both as assets in EHS Group / pilot. Alerts reach the platform under their own assets; 0 quarantined since the import |
+| Before the import | About 370 alerts from the two agents' first scans arrived before the import and stayed in quarantine (not replayed). Import right after registration to avoid this |
+| Greenbone UI | Open `https://127.0.0.1:8443/` through the tunnel, not `/login`: GSA serves `/login` as a client-side route and the server answers 404 |
