@@ -20,6 +20,11 @@ from tests.test_kitsune_worker import (NOON, audit_actions, clear_queue, cycle, 
                                        runs_for, set_schedule)
 
 
+# Events here are 10 hours old, so they stay out of the "most recent" lists other KITSUNE
+# tests look at on the same asset.
+OLD = 600
+
+
 # ---------------------------------------------------------------- fake Claude API client
 
 def usage(i=1000, o=200):
@@ -74,7 +79,7 @@ def only_tenant_b(world, owner_engine):
 
 def fresh(world, owner_engine):
     only_tenant_b(world, owner_engine)
-    return queue_event(owner_engine, world.tenant_b, world.site_b, world.asset_b)
+    return queue_event(owner_engine, world.tenant_b, world.site_b, world.asset_b, minutes_ago=OLD)
 
 
 # ---------------------------------------------------------------- static checks
@@ -201,7 +206,7 @@ def _enqueue(world, eid, severity, rule="60122", window=60, min_severity="medium
 
 def test_low_severity_is_not_queued_and_bursts_are_grouped(world, owner_engine):
     clear_queue(owner_engine, world.tenant_b)
-    ev = [queue_event(owner_engine, world.tenant_b, world.site_b, world.asset_b, enqueue=False) for _ in range(4)]
+    ev = [queue_event(owner_engine, world.tenant_b, world.site_b, world.asset_b, enqueue=False, minutes_ago=OLD) for _ in range(4)]
     rule = f"r-{new_id()}"
     assert _enqueue(world, ev[0], "low", rule) is False                 # below the minimum
     assert _enqueue(world, ev[1], "medium", rule) is True               # first of the burst
@@ -215,8 +220,8 @@ def test_low_severity_is_not_queued_and_bursts_are_grouped(world, owner_engine):
 
 def test_claim_skips_low_and_stale_items(world, owner_engine, monkeypatch):
     only_tenant_b(world, owner_engine)
-    low = queue_event(owner_engine, world.tenant_b, world.site_b, world.asset_b, enqueue=False)
-    old = queue_event(owner_engine, world.tenant_b, world.site_b, world.asset_b, enqueue=False)
+    low = queue_event(owner_engine, world.tenant_b, world.site_b, world.asset_b, enqueue=False, minutes_ago=OLD)
+    old = queue_event(owner_engine, world.tenant_b, world.site_b, world.asset_b, enqueue=False, minutes_ago=OLD)
     with owner_engine.begin() as c:
         c.execute(text("INSERT INTO kitsune_queue (id, tenant_id, event_id, priority) VALUES (:i, :t, :e, 3)"),
                   {"i": new_id(), "t": world.tenant_b, "e": low})
