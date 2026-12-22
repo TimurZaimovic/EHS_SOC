@@ -86,7 +86,7 @@ class ToolBox:
         """Events given to the run as input count as seen."""
         self.seen_event_ids.update(event_ids)
 
-    def call(self, name: str, **args: Any) -> Any:
+    def call(self, name: str, /, **args: Any) -> Any:  # positional-only: a model argument called "name" can't clash
         entry: dict[str, Any] = {"n": len(self.calls) + 1, "tool": name, "args": _safe_args(args)}
         try:
             if len(self.calls) >= MAX_CALLS_PER_RUN:

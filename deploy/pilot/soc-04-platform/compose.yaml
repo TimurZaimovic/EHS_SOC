@@ -12,7 +12,13 @@ x-app-env: &app-env
   EHS_OIDC_ISSUER: https://${EHS_PUBLIC_HOST:?}:8443/realms/ehs
   EHS_OIDC_JWKS_URL: http://keycloak:8080/realms/ehs/protocol/openid-connect/certs
   EHS_OIDC_AUDIENCE: ehs-api
-  EHS_KITSUNE_PROVIDER: mock
+  EHS_KITSUNE_PROVIDER: ${EHS_KITSUNE_PROVIDER:-mock}
+  EHS_KITSUNE_MODEL: ${EHS_KITSUNE_MODEL:-claude-haiku-5-5}
+  EHS_KITSUNE_EFFORT: ${EHS_KITSUNE_EFFORT:-medium}
+  EHS_KITSUNE_MIN_SEVERITY: ${EHS_KITSUNE_MIN_SEVERITY:-medium}
+  EHS_KITSUNE_GROUP_WINDOW_MINUTES: ${EHS_KITSUNE_GROUP_WINDOW_MINUTES:-60}
+  EHS_KITSUNE_MAX_AGE_HOURS: ${EHS_KITSUNE_MAX_AGE_HOURS:-24}
+  EHS_KITSUNE_DAILY_RUN_LIMIT: ${EHS_KITSUNE_DAILY_RUN_LIMIT:-500}
   EHS_WAZUH_INSTANCE_NAME: ehs-soc-01
   EHS_WAZUH_MANAGER_ADDRESS: ${EHS_WAZUH_HOST:?}
   EHS_WAZUH_API_URL: https://${EHS_WAZUH_HOST:?}:55000
@@ -119,6 +125,10 @@ services:
   worker-kitsune:
     <<: *backend
     command: ["python", "-m", "app.workers", "kitsune"]
+    # Only this container gets the Claude API key (set it in /etc/ehs/platform.env).
+    environment:
+      <<: *app-env
+      EHS_ANTHROPIC_API_KEY: ${EHS_ANTHROPIC_API_KEY:-}
 
   worker-anomaly:
     <<: *backend

@@ -34,9 +34,22 @@ tenant's data (acceptance criteria 15–19).
    then dead-letters it. Items left "in progress" by a crashed worker return to the queue
    after 15 minutes.
 
+8. **Cost controls (added 2026-12-22).** Only events at or above a minimum severity are
+   queued (default medium); within a group window (default 60 minutes) only the first event
+   per asset and rule is queued; queued items older than a maximum age (default 24 hours) are
+   skipped; each tenant has a daily run limit (default 500). Detection and alerting are not
+   affected: every event is stored either way.
+
 ## Consequences
 
-- Only the deterministic test provider exists. A real model must implement the same
-  provider interface; prompt-injection testing against it is required before it is enabled
-  for any tenant.
-- Prompt template changes must bump `PROMPT_TEMPLATE_VERSION` so findings stay traceable.
+- Two providers exist: the deterministic test provider (`mock`) and the Claude API
+  (`anthropic`, model `claude-haiku-5-5` by default, chosen by the owner on 2026-12-22 for
+  cost). The Claude provider uses the same four tools through the ToolBox, constrains its
+  answer to the finding schema with structured outputs, and is validated by the worker like
+  any other provider. Its system prompt tells the model to treat tool data as untrusted.
+- With `anthropic`, event metadata leaves the platform for Anthropic's API. The API key is
+  given to the KITSUNE worker container only.
+- Prompt-injection testing against the real model is required before it is relied on for any
+  tenant (pilot README, "KITSUNE with Claude Haiku 5.5").
+- Prompt template changes must bump the provider's prompt template version
+  (`kitsune-triage-v1` for the mock, `kitsune-claude-v1` for Claude) so findings stay traceable.

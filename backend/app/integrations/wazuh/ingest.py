@@ -18,12 +18,12 @@ from app.db import set_db_context
 from app.ids import new_id, utcnow
 from app.integrations.wazuh.client import WazuhAlertSource
 from app.integrations.wazuh.normalize import InvalidAlert, normalize_wazuh_hit
-from app.models import KitsuneQueueItem, SecurityEvent
+from app.kitsune.queue import enqueue
+from app.models import SecurityEvent
 
 log = logging.getLogger("ehs.ingest.wazuh")
 
 MAX_FUTURE_SKEW = timedelta(minutes=10)
-PRIORITY = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 
 @dataclass
@@ -88,8 +88,7 @@ def ingest_hits(session: Session, hits: list[dict], instance: str) -> IngestStat
         if res.first() is None:  # duplicate (rowcount is unreliable for ON CONFLICT DO NOTHING)
             stats.duplicates += 1
             continue
-        session.add(KitsuneQueueItem(tenant_id=owner.tenant_id, event_id=event_id,
-                                     priority=PRIORITY[n.severity]))
+        enqueue(session, owner.tenant_id, event_id, n.severity, asset_id=owner.asset_id, rule_id=n.rule_id)
         session.flush()
         stats.stored += 1
     set_db_context(session)
