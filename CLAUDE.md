@@ -146,7 +146,12 @@ Cloud-production (added 12 December): SectraSBKMON (004, 192.168.189.142) and SE
     the Fireware docs and tested with sample lines only.
 - EHS platform on SOC-04 is live (14 Dec): tenant "EHS Group", sites pilot + cloud-production, all
   agents imported (000–008 since 15 Dec), alerts flow (ingest + agent-health workers, verified TLS to SOC-01). Alerts
-  quarantined before the import were not replayed. KITSUNE still on the mock provider.
+  quarantined before the import were not replayed.
+- KITSUNE step 4 (22 Dec): Claude provider built (`backend/app/kitsune/anthropic_provider.py`,
+  Claude Haiku 5.5, owner's choice for cost) with queue cost controls (min severity medium,
+  one run per asset+rule per hour, 24 h max age, 500 runs/tenant/day). Still on the mock
+  provider until the owner adds the API key to `/etc/ehs/platform.env` (README §6a). Never ask
+  for the key in chat.
 - Syslog devices are registered with `app.admin add-syslog-source`; the Firebox is one, in
   cloud-production. 35 Firebox events from before that stay in site pilot.
 - Anomaly worker (`backend/app/anomaly/`, KITSUNE step 3): deterministic per-asset baselines

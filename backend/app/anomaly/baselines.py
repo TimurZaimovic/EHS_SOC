@@ -32,7 +32,8 @@ from sqlalchemy.orm import Session
 
 from app.db import set_db_context
 from app.ids import new_id, utcnow
-from app.models import KitsuneQueueItem, SecurityEvent
+from app.kitsune.queue import enqueue
+from app.models import SecurityEvent
 
 log = logging.getLogger("ehs.anomaly")
 
@@ -46,7 +47,6 @@ PEAK_FACTOR = 3
 # Minimum events in the window before a volume anomaly is raised, per category. Categories
 # not listed (vulnerability: driven by scans; platform: our own events) are not baselined.
 VOLUME_FLOOR = {"authentication": 20, "integrity": 50, "network": 20, "process": 10, "other": 30}
-PRIORITY = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 
 @dataclass(frozen=True)
@@ -116,7 +116,7 @@ def _insert_event(session: Session, tenant_id: str, ev: dict, stats: AnomalyStat
     row = res.first()
     if row is None:  # already raised for this hour/day
         return
-    session.add(KitsuneQueueItem(tenant_id=tenant_id, event_id=row[0], priority=PRIORITY[ev["severity"]]))
+    enqueue(session, tenant_id, row[0], ev["severity"], asset_id=ev["asset_id"], rule_id=ev["rule_id"])
     session.flush()
     stats.found[kind] = stats.found.get(kind, 0) + 1
 

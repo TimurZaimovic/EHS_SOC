@@ -179,6 +179,7 @@ class KitsuneQueueItem(Base):
     attempts: Mapped[int] = mapped_column(SmallInteger, default=0)
     enqueued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    group_key: Mapped[str | None]
 
 
 class KitsuneRun(Base):

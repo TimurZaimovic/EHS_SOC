@@ -11,7 +11,7 @@ from app.auth.permissions import P
 from app.config import get_settings
 from app.db import get_session
 from app.ids import utcnow
-from app.kitsune.providers import get_provider
+from app.kitsune.providers import is_configured
 from app.kitsune.schedule import ProviderHealth, compute_state, next_window_start, parse_windows
 from app.models import KitsuneQueueItem, KitsuneRun, KitsuneSchedule
 
@@ -19,7 +19,7 @@ router = APIRouter(prefix="/api/v1/kitsune")
 
 
 def provider_health() -> ProviderHealth:
-    return ProviderHealth.OK if get_provider(get_settings().kitsune_provider) else ProviderHealth.DOWN
+    return ProviderHealth.OK if is_configured(get_settings().kitsune_provider) else ProviderHealth.DOWN
 
 
 def _schedule(session: Session, tenant_id: str) -> KitsuneSchedule:

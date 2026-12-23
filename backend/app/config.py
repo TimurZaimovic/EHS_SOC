@@ -1,5 +1,7 @@
 from functools import lru_cache
+from typing import Literal
 
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -47,9 +49,22 @@ class Settings(BaseSettings):
     agent_never_connected_after_seconds: int = 3600
     agent_health_interval_seconds: int = 60
 
-    # KITSUNE model provider: "none" (not configured -> Unavailable) or "mock" (v0.1).
-    # A real provider is selected after the provider/data-processing review.
+    # KITSUNE model provider: "none" (not configured -> Unavailable), "mock" (deterministic
+    # test provider) or "anthropic" (Claude API; needs anthropic_api_key, see ADR-0006).
     kitsune_provider: str = "none"
+    # Claude API key. Give it to the KITSUNE worker only; never log or print it.
+    anthropic_api_key: SecretStr | None = None
+    kitsune_model: str = "claude-haiku-5-5"
+    kitsune_effort: Literal["low", "medium", "high"] = "medium"
+    kitsune_max_tokens: int = Field(default=8000, ge=1024, le=16000)  # per model request, thinking included
+    # Cost controls. Events below the minimum severity are not queued; within the group window
+    # only the first event per asset and rule is queued (the model sees the rest through its
+    # tools); queued items older than the max age are skipped; each tenant gets at most the
+    # daily number of runs per rolling 24 hours.
+    kitsune_min_severity: Literal["low", "medium", "high", "critical"] = "medium"
+    kitsune_group_window_minutes: int = Field(default=60, ge=0, le=1440)
+    kitsune_max_age_hours: int = Field(default=24, ge=1, le=168)
+    kitsune_daily_run_limit: int = Field(default=500, ge=0)
 
 
 @lru_cache

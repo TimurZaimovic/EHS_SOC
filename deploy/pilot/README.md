@@ -215,6 +215,38 @@ The statistics are deterministic; no model is involved. Two checks:
 An asset is checked only after 48 hours (volume) or 7 days (new source) of monitoring, counted
 from when it was imported.
 
+**KITSUNE with Claude Haiku 5.5** (`worker-kitsune`). The provider is `mock` until the owner
+switches it. Guardrails are in ADR-0006: four read-only tools, metadata only, validated output,
+every run and tool call audited. With the Claude API the event metadata (titles, rule ids, host
+names, IP addresses, times) is sent to Anthropic; no message bodies, file contents or packets.
+
+Cost controls (environment variables in `/etc/ehs/platform.env`, defaults shown):
+
+| Setting | Default | Effect |
+|---|---|---|
+| `EHS_KITSUNE_MIN_SEVERITY` | `medium` | Lower events are stored and alerted but not analysed |
+| `EHS_KITSUNE_GROUP_WINDOW_MINUTES` | `60` | One analysis per asset and rule per hour; the model sees the rest of the burst through its tools |
+| `EHS_KITSUNE_MAX_AGE_HOURS` | `24` | Older queued items are skipped (e.g. after a pause) |
+| `EHS_KITSUNE_DAILY_RUN_LIMIT` | `500` | Runs per tenant per rolling 24 hours; the rest waits |
+| `EHS_KITSUNE_MODEL` / `EHS_KITSUNE_EFFORT` | `claude-haiku-5-5` / `medium` | Model and thinking effort |
+
+Each run's token usage is in its `kitsune.run` audit record (`details.usage`).
+
+To switch on:
+1. Create an API key in the Claude Console (a workspace for EHS SOC, with a monthly spend
+   limit). Store it in the password vault.
+2. Check that SOC-04 can reach the API: `curl -sS -o /dev/null -w '%{http_code}\n'
+   https://api.anthropic.com/v1/models` (expect 401 without a key).
+3. Add to `/etc/ehs/platform.env` with `sudoedit` (never on the command line):
+   `EHS_KITSUNE_PROVIDER=anthropic` and `EHS_ANTHROPIC_API_KEY=<key>`.
+4. Recreate the containers: `sudo docker compose --env-file /etc/ehs/platform.env -f compose.yaml
+   --profile wazuh up -d`. The key goes to `worker-kitsune` only.
+5. `docker compose logs worker-kitsune` shows the provider, model and limits. Check the first
+   findings in the portal, and run the prompt-injection test (ADR-0006) before relying on them:
+   a failed logon whose user name contains an instruction must come back as an ordinary finding.
+
+To switch back: set `EHS_KITSUNE_PROVIDER=mock` (or `none`) and recreate the containers.
+
 ## 7. Validation checklist (Installation Guide §13)
 
 - [ ] All VMs: time in sync (`chronyc tracking`), static IP/DNS documented

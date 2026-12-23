@@ -67,6 +67,10 @@ def database():
         "EHS_OIDC_AUDIENCE": AUDIENCE,
         "EHS_OIDC_STATIC_PUBLIC_KEY_PEM": PUBLIC_PEM,
         "EHS_KITSUNE_PROVIDER": "mock",
+        # Queue every stored event and don't group, so tests see one queue item per event.
+        # test_kitsune_claude.py sets the production values explicitly where it tests them.
+        "EHS_KITSUNE_MIN_SEVERITY": "low",
+        "EHS_KITSUNE_GROUP_WINDOW_MINUTES": "0",
     })
     from app.config import get_settings
     from app.db import get_engine

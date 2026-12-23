@@ -4,12 +4,13 @@ A provider gets one queued event and the tenant-bound ToolBox, and returns a fin
 plain data (what a model would return as JSON). The worker validates it; the provider
 is never trusted to have done so.
 
-Only the mock provider exists. A real model is chosen after the provider and
-data-processing review (see the handover). It will implement the same interface.
+Providers: "mock" (deterministic, no model) and "anthropic" (Claude API, see
+anthropic_provider.py). Both implement the same interface.
 """
 from collections import Counter
 from typing import Any, Protocol
 
+from app.config import Settings, get_settings
 from app.kitsune.tools import ToolBox
 
 PROMPT_TEMPLATE_VERSION = "kitsune-triage-v1"
@@ -107,6 +108,25 @@ class MockProvider:
                 "hypotheses": hypotheses, "recommendations": recommendations}
 
 
-def get_provider(name: str) -> Provider | None:
+KNOWN_PROVIDERS = ("mock", "anthropic")
+
+
+def is_configured(name: str) -> bool:
+    """For status pages: the API container doesn't hold the model key, only the worker does."""
+    return name in KNOWN_PROVIDERS
+
+
+def get_provider(name: str, settings: Settings | None = None) -> Provider | None:
     """None means KITSUNE is unavailable: nothing is analysed and status says so."""
-    return MockProvider() if name == "mock" else None
+    if name == "mock":
+        return MockProvider()
+    if name == "anthropic":
+        s = settings or get_settings()
+        key = s.anthropic_api_key.get_secret_value() if s.anthropic_api_key else ""
+        if not key:
+            return None
+        from app.kitsune.anthropic_provider import AnthropicProvider
+
+        return AnthropicProvider(api_key=key, model_id=s.kitsune_model, effort=s.kitsune_effort,
+                                 max_tokens=s.kitsune_max_tokens)
+    return None

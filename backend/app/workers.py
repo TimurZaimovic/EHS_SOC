@@ -64,16 +64,22 @@ def agent_health() -> None:
 
 
 def kitsune(interval_seconds: int = 30) -> None:
-    provider = get_provider(get_settings().kitsune_provider)
+    s = get_settings()
+    provider = get_provider(s.kitsune_provider, s)
     if provider is None:
-        log.warning("KITSUNE provider not configured: nothing will be analysed (status shows Unavailable)")
+        log.warning("KITSUNE provider %r not configured (or its API key is missing): nothing will be analysed",
+                    s.kitsune_provider)
+    else:
+        log.info("KITSUNE provider %s model %s; queue: min severity %s, group window %s min, max age %s h, "
+                 "daily limit %s runs per tenant", provider.name, provider.model_id, s.kitsune_min_severity,
+                 s.kitsune_group_window_minutes, s.kitsune_max_age_hours, s.kitsune_daily_run_limit)
     while True:
         session = make_session()
         try:
             stats = kitsune_cycle(session, provider)
-            if stats.runs:
-                log.info("kitsune tenants_with_work=%s analysed=%s runs=%s",
-                         stats.tenants_with_work, stats.tenants_analysed, stats.runs)
+            if stats.runs or stats.limited:
+                log.info("kitsune tenants_with_work=%s analysed=%s limited=%s runs=%s",
+                         stats.tenants_with_work, stats.tenants_analysed, stats.limited, stats.runs)
         except Exception:
             session.rollback()
             log.exception("kitsune cycle failed")
