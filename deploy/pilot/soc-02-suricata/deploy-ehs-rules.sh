@@ -6,7 +6,7 @@
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "run as root"; exit 1; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
-DEST=/etc/suricata/rules/ehs-local.rules
+DEST=/etc/suricata/ehs/ehs-local.rules
 YAML=/etc/suricata/ehs/ehs-overrides.yaml
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
 
@@ -23,7 +23,7 @@ if ! grep -q "ehs-local.rules" "$YAML"; then
 
 rule-files:
   - suricata.rules
-  - /etc/suricata/rules/ehs-local.rules
+  - /etc/suricata/ehs/ehs-local.rules
 YML
 fi
 
