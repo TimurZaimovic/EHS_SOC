@@ -1,0 +1,18 @@
+<!--
+  EHS rules on top of Wazuh's Suricata rules (0475-suricata_rules.xml). Wazuh files every
+  Suricata alert under rule 86601 at level 3 (low), so the platform never queues one for
+  KITSUNE. EHS local Suricata signatures (soc-02-suricata/ehs-local.rules) get their own level here.
+  Installed by deploy-suricata-rules.sh.
+-->
+<group name="ids,suricata,ehs,">
+
+  <rule id="100700" level="12">
+    <if_sid>86601</if_sid>
+    <field name="alert.signature_id">^1000101$</field>
+    <description>EHS: possible TCP port scan (200+ connection attempts in 60 s from one host)</description>
+    <mitre>
+      <id>T1046</id>
+    </mitre>
+  </rule>
+
+</group>

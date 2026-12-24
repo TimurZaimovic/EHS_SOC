@@ -1,0 +1,8 @@
+# EHS local Suricata rules (SIDs 1000100-1000199). Installed by deploy-ehs-rules.sh.
+#
+# 1000101: one host sends 200+ TCP SYNs (new connection attempts) to the local network within
+# 60 s. ET Open detects specific scanners (nmap fingerprints, service probes) but not a plain
+# TCP connect scan; the pilot's scenario test (24 Dec 2026) went unnoticed. One alert per source
+# per 60 s (threshold "both"). Busy servers can reach this too: an approved Greenbone scan from
+# EHS-SOC-03 will fire it, which is expected. Raise the count if a legitimate host is noisy.
+alert tcp $HOME_NET any -> $HOME_NET any (msg:"EHS SCAN possible TCP port scan - 200+ connection attempts in 60 s from one host"; flow:stateless; flags:S,12; threshold:type both, track by_src, count 200, seconds 60; classtype:attempted-recon; sid:1000101; rev:1;)
