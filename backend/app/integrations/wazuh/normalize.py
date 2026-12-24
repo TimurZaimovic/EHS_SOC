@@ -51,6 +51,31 @@ def _ip(value: Any) -> str | None:
         return None
 
 
+def _remote_ip(value: Any) -> str | None:
+    """An IP from a Windows event field. Loopback and unspecified addresses mean "this machine",
+    not a remote source, so they are dropped."""
+    ip = _ip(value)
+    if ip is None:
+        return None
+    addr = ipaddress.ip_address(ip)
+    return None if addr.is_loopback or addr.is_unspecified else ip
+
+
+def _addresses(data: dict[str, Any]) -> tuple[str | None, str | None]:
+    """Source and destination IP. Wazuh decoders use different field names:
+    srcip/dstip (syslog, firewall decoders), src_ip/dest_ip (Suricata eve.json),
+    win.eventdata.ipAddress (Windows logon events 4624/4625/4771/4776...) and
+    win.eventdata.sourceIp/destinationIp (Sysmon network events)."""
+    win = data.get("win")
+    win = win.get("eventdata") if isinstance(win, dict) else None
+    if not isinstance(win, dict):
+        win = {}
+    src = (_ip(data.get("srcip")) or _ip(data.get("src_ip"))
+           or _remote_ip(win.get("ipAddress")) or _remote_ip(win.get("sourceIp")))
+    dst = _ip(data.get("dstip")) or _ip(data.get("dest_ip")) or _remote_ip(win.get("destinationIp"))
+    return src, dst
+
+
 def _ts(value: str) -> datetime:
     # Wazuh: "2026-12-09T13:00:00.123+0000"
     v = value.replace("Z", "+00:00")
@@ -99,6 +124,7 @@ def normalize_wazuh_hit(hit: dict[str, Any], instance: str) -> NormalizedAlert:
     if title:
         title = str(title)[:300]
     engine_agent_id = str(agent["id"]) if agent.get("id") is not None else None
+    src_ip, dst_ip = _addresses(data if isinstance(data, dict) else {})
     return NormalizedAlert(
         engine_agent_id=engine_agent_id,
         syslog_source_ip=_ip(src.get("location")) if engine_agent_id == MANAGER_AGENT_ID else None,
@@ -107,8 +133,8 @@ def normalize_wazuh_hit(hit: dict[str, Any], instance: str) -> NormalizedAlert:
         category=category_from_groups(list(rule.get("groups") or [])),
         severity=severity_from_level(level),
         original_severity=f"wazuh_level:{level}",
-        src_ip=_ip(data.get("srcip")),
-        dst_ip=_ip(data.get("dstip")),
+        src_ip=src_ip,
+        dst_ip=dst_ip,
         rule_id=str(rule["id"]) if rule.get("id") is not None else None,
         title=title,
         raw_reference=f"wazuh-indexer://{instance}/{index}/{doc_id}",
