@@ -90,6 +90,30 @@ def test_ingest_attributes_to_correct_tenant_and_queues_for_kitsune(world, clien
     assert not any("sshd" in (t or "") for t in titles)
 
 
+
+def suricata_hit(doc_id, src, sid_rule):
+    return hit(doc_id, rule={"id": sid_rule, "level": 12, "description": "EHS: possible TCP port scan",
+                             "groups": ["ids", "suricata", "ehs"]},
+               data={"src_ip": src, "dest_ip": "10.50.30.212", "event_type": "alert"})
+
+
+def test_ingest_groups_network_alerts_per_source_ip(world, owner_engine, monkeypatch):
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "kitsune_group_window_minutes", 60)
+    rule = f"1007{datetime.now(UTC).strftime('%H%M%S%f')}"
+    s = make_session()
+    try:
+        ingest_hits(s, [suricata_hit("scan-1", "10.50.30.80", rule), suricata_hit("scan-2", "10.50.30.80", rule),
+                        suricata_hit("scan-3", "10.50.30.189", rule)], "ehs-soc-01")
+        s.commit()
+    finally:
+        s.close()
+    with owner_engine.connect() as c:
+        keys = sorted(r[0] for r in c.execute(text(
+            "SELECT q.group_key FROM kitsune_queue q JOIN security_events e USING (tenant_id, event_id) "
+            "WHERE e.dedup_key LIKE 'wazuh:ehs-soc-01:scan-%'")))
+    assert keys == [f"{world.asset_a}:{rule}:10.50.30.189", f"{world.asset_a}:{rule}:10.50.30.80"]
+
 def test_ingest_is_idempotent(world):
     s = make_session()
     try:

@@ -41,6 +41,6 @@ Found along the way: Windows events carry no source IP in the platform. The norm
 only `data.srcip`, while Windows puts it in `data.win.eventdata.ipAddress`. So KITSUNE reports the
 source of failed logons as unknown and can't look up other activity from that IP.
 
-Known limitation: KITSUNE's hourly grouping uses asset and rule. Every Suricata alert belongs to
-the sensor (ehs-soc-02), so after one port-scan finding, a scan from a *different* source within
-the same hour is not analysed. The grouping should also use the source IP for network alerts.
+KITSUNE groups network alerts (Suricata, firewall) per asset, rule *and source IP*, so a second
+scanner within the hour gets its own finding. Before 24 Dec it was asset and rule only, and every
+Suricata alert belongs to the sensor (ehs-soc-02).
