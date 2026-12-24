@@ -33,9 +33,14 @@ Things that affect a re-run:
 | 24 Dec 2026 | 1 Password guessing | APPSTAGE | PASS (by hand, before the kit) | 60204 medium; Claude finding medium in 19 s. User name never reached the model |
 | 24 Dec 2026 | 1 Password guessing | DBSTAGE | **PASS** | 60204 at 15:08:53 UTC; Claude finding medium at 15:09:22 |
 | 24 Dec 2026 | 2 Port scan | APPSTAGE, DBSTAGE | **DETECTION GAP** | Open ports: APPSTAGE 135, 139, 443, 444, 445; DBSTAGE 135, 139, 445. SOC-02 sees traffic for both hosts and for 10.50.30.80, but no rule matched: the ET rules detect specific scanners, not a plain connect scan. Needs a custom Suricata scan rule |
+| 24 Dec 2026 | 2 Port scan | DBSTAGE | **PASS** | After PR #25: rule 100700 (high) at 15:38:39 UTC with source 10.50.30.80. Claude rated it high at 15:39:16 and linked it to the same IP's SSH sessions and earlier logon failures (source IPs from PR #24). False positive: 10.50.30.189, a busy server, fired the rule every minute and is now suppressed (`soc-02-suricata/ehs-threshold.config`) |
 | — | 3 Mass rename | SECTRACLOUDMON | not run with the kit yet | detection passed on 14 Dec (by hand) |
 | — | 4 Load test | — | not defined | |
 
 Found along the way: Windows events carry no source IP in the platform. The normalizer reads
 only `data.srcip`, while Windows puts it in `data.win.eventdata.ipAddress`. So KITSUNE reports the
 source of failed logons as unknown and can't look up other activity from that IP.
+
+Known limitation: KITSUNE's hourly grouping uses asset and rule. Every Suricata alert belongs to
+the sensor (ehs-soc-02), so after one port-scan finding, a scan from a *different* source within
+the same hour is not analysed. The grouping should also use the source IP for network alerts.
