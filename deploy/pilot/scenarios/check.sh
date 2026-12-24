@@ -16,7 +16,7 @@
 # Reads security metadata only; changes nothing.
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "run as root (docker)"; exit 1; }
-MINUTES=30 HOST= SRC= RULE= MINSEV=medium
+MINUTES=30 HOST='' SRC='' RULE='' MINSEV=medium
 while [[ $# -gt 0 ]]; do
   case $1 in
     --minutes) MINUTES=$2; shift 2 ;;
