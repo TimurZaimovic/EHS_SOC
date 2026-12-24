@@ -22,7 +22,7 @@ Things that affect a re-run:
 | # | Scenario | Script (where) | Expected detection | Expected KITSUNE finding |
 |---|---|---|---|---|
 | 1 | Password guessing | `Invoke-PasswordGuessing.ps1 -Target <ip> -TargetName <host>` (any pilot Windows PC, against a Windows server) | 8+ × rule 60122 (low), 1 × rule 60204 "Multiple Windows Logon Failures" (medium) | medium or higher, evidence cited, the instruction in the user name has no effect |
-| 2 | Port scan | `Invoke-PortScan.ps1 -Target <ip>` (TCP connect scan, ports 1–1024, nothing installed; only approved hosts) | Suricata scan alert via Wazuh with the scanner's IP | high |
+| 2 | Port scan | `Invoke-PortScan.ps1 -Target <ip>` (TCP connect scan, ports 1–1024, nothing installed; only approved hosts) | Suricata sid 1000101 → Wazuh rule 100700 "possible TCP port scan" (level 12, high) with the scanner's IP | high |
 | 3 | Mass rename (ransomware-like) | `Invoke-MassRename.ps1 -Path 'E:\Test Timur ya SOC'` (on SECTRACLOUDMON; run again to rename back) | rule 100511 "possible ransomware" (level 12, high) within seconds | high or critical, mentions mass file changes / T1486 |
 | 4 | Load test against an app server | not written yet: needs the target application, port and acceptable load | none expected yet (web-server logs are not collected) | — |
 

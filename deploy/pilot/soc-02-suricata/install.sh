@@ -94,6 +94,8 @@ grep -q '^2200121' /etc/suricata/disable.conf 2>/dev/null \
   || echo "2200121   # SURICATA Ethertype unknown: layer-2 housekeeping frames, noise on VMware" >> /etc/suricata/disable.conf
 suricata-update
 suricata -T -c /etc/suricata/suricata.yaml -v | tail -3
+# EHS local rules (port-scan detection): run ./deploy-ehs-rules.sh after this script, and
+# soc-01-wazuh/suricata/deploy-suricata-rules.sh on SOC-01 to give them a Wazuh level.
 
 echo "== log rotation"
 cat > /etc/logrotate.d/suricata-ehs <<'EOF'
