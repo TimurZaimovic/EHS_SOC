@@ -243,6 +243,22 @@ def test_daily_run_limit_stops_analysis(world, owner_engine, monkeypatch):
     assert queue_state(owner_engine, eid).state == "pending"
 
 
+def test_daily_run_limit_counts_only_paid_runs(world, owner_engine, monkeypatch):
+    # The mock is not capped, even with a limit of 0 ...
+    monkeypatch.setattr(get_settings(), "kitsune_daily_run_limit", 0)
+    mock_eid = fresh(world, owner_engine)
+    stats = cycle()
+    assert stats.limited == 0 and queue_state(owner_engine, mock_eid).state == "done"
+    # ... and its runs don't use up Claude's allowance: room for exactly one more paid run.
+    with owner_engine.connect() as c:
+        paid = c.execute(text("SELECT count(*) FROM kitsune_runs WHERE tenant_id = :t AND model_provider <> 'mock'"),
+                         {"t": world.tenant_b}).scalar()
+    monkeypatch.setattr(get_settings(), "kitsune_daily_run_limit", paid + 1)
+    eid = fresh(world, owner_engine)
+    stats = cycle(claude([reply("tool_use", tool_use("get_event", event_id=eid)), final(finding(eid))]))
+    assert stats.runs.get("succeeded") == 1 and stats.limited == 0
+
+
 @pytest.mark.parametrize("bad_input", ["not-an-object", None])
 def test_malformed_tool_input_is_refused_not_crashing(world, owner_engine, bad_input):
     eid = fresh(world, owner_engine)

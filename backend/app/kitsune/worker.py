@@ -65,10 +65,17 @@ def _skip_unwanted(session: Session, tenant_id: str, now: datetime) -> int:
     return res.rowcount or 0
 
 
-def _runs_left_today(session: Session, tenant_id: str, now: datetime) -> int:
+def _runs_left_today(session: Session, tenant_id: str, now: datetime, provider: Provider) -> int:
+    """The daily limit caps spending, so it applies to paid providers and counts only their runs.
+
+    Mock runs cost nothing: they neither use up the limit nor are held back by it, so switching
+    from the mock to Claude doesn't leave Claude waiting for the mock's runs to age out."""
+    if provider.name == "mock":
+        return BATCH_SIZE
     limit = get_settings().kitsune_daily_run_limit
     done = session.scalar(text(
-        "SELECT count(*) FROM kitsune_runs WHERE tenant_id = :t AND started_at > :since"),
+        "SELECT count(*) FROM kitsune_runs WHERE tenant_id = :t AND started_at > :since "
+        "AND model_provider <> 'mock'"),
         {"t": tenant_id, "since": now - timedelta(hours=24)}) or 0
     return max(limit - done, 0)
 
@@ -160,7 +167,7 @@ def run_cycle(session: Session, provider: Provider | None, now: datetime | None 
         set_db_context(session, tenant_id=tenant_id)
         if provider is None or _tenant_state(session, tenant_id, now, provider) is not KitsuneState.ACTIVE:
             continue
-        left = _runs_left_today(session, tenant_id, now)
+        left = _runs_left_today(session, tenant_id, now, provider)
         if left <= 0:
             _skip_unwanted(session, tenant_id, now)
             if commit:
