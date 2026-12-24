@@ -149,8 +149,8 @@ Cloud-production (added 12 December): SectraSBKMON (004, 192.168.189.142) and SE
   quarantined before the import were not replayed.
 - KITSUNE step 4 (live 24 Dec): Claude provider (`backend/app/kitsune/anthropic_provider.py`,
   Claude Haiku 5.5, owner's choice for cost) with queue cost controls (min severity medium,
-  one run per asset+rule per hour, 24 h max age, 500 paid runs/tenant/day; mock runs not
-  counted). Key set by the owner with `soc-04-platform/set-kitsune-key.sh` (hidden prompt; SOC-04
+  one run per asset+rule per hour, 24 h max age; paid-run cap 500/tenant/day by default, 10,000 on
+  SOC-04 since 24 Dec; mock runs not counted). EHS Group schedule: 24/7 since 24 Dec (owner). Key set by the owner with `soc-04-platform/set-kitsune-key.sh` (hidden prompt; SOC-04
   has no editor, so `sudoedit` fails). First run: about $0.003 and 19 s. Never ask for the key in
   chat. Switch back: `EHS_KITSUNE_PROVIDER=mock` (README §6a).
 - Syslog devices are registered with `app.admin add-syslog-source`; the Firebox is one, in
