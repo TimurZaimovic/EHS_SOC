@@ -88,7 +88,8 @@ def ingest_hits(session: Session, hits: list[dict], instance: str) -> IngestStat
         if res.first() is None:  # duplicate (rowcount is unreliable for ON CONFLICT DO NOTHING)
             stats.duplicates += 1
             continue
-        enqueue(session, owner.tenant_id, event_id, n.severity, asset_id=owner.asset_id, rule_id=n.rule_id)
+        enqueue(session, owner.tenant_id, event_id, n.severity, asset_id=owner.asset_id, rule_id=n.rule_id,
+                category=n.category, src_ip=n.src_ip)
         session.flush()
         stats.stored += 1
     set_db_context(session)

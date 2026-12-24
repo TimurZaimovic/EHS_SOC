@@ -192,12 +192,12 @@ def test_non_json_answer_and_turn_limit_fail_cleanly(world, owner_engine):
 
 # ---------------------------------------------------------------- queue cost controls
 
-def _enqueue(world, eid, severity, rule="60122", window=60, min_severity="medium"):
+def _enqueue(world, eid, severity, rule="60122", window=60, min_severity="medium", category=None, src_ip=None):
     s = make_session()
     try:
         set_db_context(s, tenant_id=world.tenant_b)
         ok = enqueue(s, world.tenant_b, eid, severity, asset_id=world.asset_b, rule_id=rule,
-                     min_severity=min_severity, window_minutes=window)
+                     category=category, src_ip=src_ip, min_severity=min_severity, window_minutes=window)
         s.commit()
         return ok
     finally:
@@ -216,6 +216,26 @@ def test_low_severity_is_not_queued_and_bursts_are_grouped(world, owner_engine):
         queued = {r[0] for r in c.execute(text("SELECT event_id FROM kitsune_queue WHERE event_id = ANY(:e)"),
                                           {"e": ev})}
     assert queued == {ev[1], ev[3]}
+
+
+def test_network_alerts_are_grouped_per_source_ip(world, owner_engine):
+    # Suricata and firewall alerts all belong to the sensor asset; a second scanner in the same
+    # hour must still be analysed, a repeat from the same scanner must not.
+    clear_queue(owner_engine, world.tenant_b)
+    ev = [queue_event(owner_engine, world.tenant_b, world.site_b, world.asset_b, enqueue=False, minutes_ago=OLD) for _ in range(5)]
+    rule = f"scan-{new_id()}"
+    assert _enqueue(world, ev[0], "high", rule, category="network", src_ip="10.50.30.80") is True
+    assert _enqueue(world, ev[1], "high", rule, category="network", src_ip="10.50.30.80") is False   # same scanner
+    assert _enqueue(world, ev[2], "high", rule, category="network", src_ip="10.50.30.99") is True    # another scanner
+    assert _enqueue(world, ev[3], "high", rule, category="network", src_ip=None) is True             # no source known
+    # Other categories keep asset + rule grouping, whatever the source.
+    other = f"auth-{new_id()}"
+    assert _enqueue(world, ev[4], "high", other, category="authentication", src_ip="10.50.30.80") is True
+    with owner_engine.connect() as c:
+        keys = dict(c.execute(text("SELECT event_id, group_key FROM kitsune_queue WHERE event_id = ANY(:e)"),
+                              {"e": ev}).all())
+    assert keys == {ev[0]: f"{world.asset_b}:{rule}:10.50.30.80", ev[2]: f"{world.asset_b}:{rule}:10.50.30.99",
+                    ev[3]: f"{world.asset_b}:{rule}", ev[4]: f"{world.asset_b}:{other}"}
 
 
 def test_claim_skips_low_and_stale_items(world, owner_engine, monkeypatch):
