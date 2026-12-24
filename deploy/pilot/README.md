@@ -227,7 +227,7 @@ Cost controls (environment variables in `/etc/ehs/platform.env`, defaults shown)
 | `EHS_KITSUNE_MIN_SEVERITY` | `medium` | Lower events are stored and alerted but not analysed |
 | `EHS_KITSUNE_GROUP_WINDOW_MINUTES` | `60` | One analysis per asset and rule per hour; the model sees the rest of the burst through its tools |
 | `EHS_KITSUNE_MAX_AGE_HOURS` | `24` | Older queued items are skipped (e.g. after a pause) |
-| `EHS_KITSUNE_DAILY_RUN_LIMIT` | `500` | Runs per tenant per rolling 24 hours; the rest waits |
+| `EHS_KITSUNE_DAILY_RUN_LIMIT` | `500` | Claude runs per tenant per rolling 24 hours; the rest waits. Mock runs are not counted |
 | `EHS_KITSUNE_MODEL` / `EHS_KITSUNE_EFFORT` | `claude-haiku-5-5` / `medium` | Model and thinking effort |
 
 Each run's token usage is in its `kitsune.run` audit record (`details.usage`).

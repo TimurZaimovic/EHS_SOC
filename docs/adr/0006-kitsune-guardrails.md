@@ -37,7 +37,7 @@ tenant's data (acceptance criteria 15–19).
 8. **Cost controls (added 2026-12-22).** Only events at or above a minimum severity are
    queued (default medium); within a group window (default 60 minutes) only the first event
    per asset and rule is queued; queued items older than a maximum age (default 24 hours) are
-   skipped; each tenant has a daily run limit (default 500). Detection and alerting are not
+   skipped; each tenant has a daily limit on paid runs (default 500; mock runs are neither counted nor capped). Detection and alerting are not
    affected: every event is stored either way.
 
 ## Consequences
